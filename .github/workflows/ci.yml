@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: Análise e testes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar código
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Instalar SQLite (testes de integração com sqflite_common_ffi)
+        run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
+
+      - name: Versão do Flutter
+        run: flutter --version
+
+      - name: Dependências
+        run: flutter pub get
+
+      - name: Formatação e análise estática
+        run: flutter analyze --no-fatal-infos
+
+      - name: Testes unitários, de integração e de widget
+        run: flutter test --coverage --reporter expanded
+
+      - name: Publicar cobertura
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: coverage/lcov.info
