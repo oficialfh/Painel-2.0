@@ -1,4 +1,3 @@
-import 'package:atv1/models/produto.dart';
 import 'package:atv1/models/venda.dart';
 import 'package:atv1/services/sessao.dart';
 import 'package:atv1/utils/formatters.dart';
