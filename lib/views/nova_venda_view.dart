@@ -26,7 +26,6 @@ class _NovaVendaViewState extends State<NovaVendaView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final vm = context.read<VendaViewModel>();
       vm.limpar();
-      vm.buscar('');
     });
   }
 
@@ -56,12 +55,7 @@ class _NovaVendaViewState extends State<NovaVendaView> {
   @override
   Widget build(BuildContext context) {
     final vm = context.watch<VendaViewModel>();
-    // Itens do carrinho primeiro, depois os demais resultados da busca.
     final idsCarrinho = vm.itensCarrinho.map((p) => p.id).toSet();
-    final lista = <Produto>[
-      ...vm.itensCarrinho,
-      ...vm.resultadosBusca.where((p) => !idsCarrinho.contains(p.id)),
-    ];
 
     return PopScope(
       canPop: vm.quantidades.isEmpty,
@@ -96,16 +90,54 @@ class _NovaVendaViewState extends State<NovaVendaView> {
                 prefixIcon: Icon(Icons.search),
                 counterText: '',
               ),
-              onChanged: vm.buscar,
+              onChanged: (t) {
+                vm.buscar(t);
+                setState(() {});
+              },
             ),
-            const SizedBox(height: 10),
-            if (lista.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Nenhum produto encontrado. Cadastre produtos em Estoque.',
-                    style: TextStyle(color: Cores.textoSec)),
+            if (_busca.text.trim().isNotEmpty) ...[
+              const SizedBox(height: 8),
+              if (vm.resultadosBusca.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(8),
+                  child: Text('Nenhum produto encontrado com esse nome.',
+                      style: TextStyle(color: Cores.textoSec)),
+                ),
+              for (final p in vm.resultadosBusca)
+                _ResultadoBusca(
+                  produto: p,
+                  noCarrinho: idsCarrinho.contains(p.id),
+                  onAdicionar: () {
+                    vm.adicionarDaBusca(p);
+                    _busca.clear();
+                    FocusScope.of(context).unfocus();
+                  },
+                ),
+            ],
+            const SizedBox(height: 14),
+            Semantics(
+              header: true,
+              child: Text('Itens da venda (${vm.itensCarrinho.length})',
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
+            const SizedBox(height: 8),
+            if (vm.itensCarrinho.isEmpty)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Cores.borda),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Row(children: [
+                  Icon(Icons.shopping_basket_outlined, color: Cores.textoSec),
+                  SizedBox(width: 10),
+                  Expanded(
+                    child: Text('Busque um produto acima e toque em "Adicionar".',
+                        style: TextStyle(color: Cores.textoSec, fontSize: 15)),
+                  ),
+                ]),
               ),
-            for (final p in lista) _ItemProduto(produto: p),
+            for (final p in vm.itensCarrinho) _ItemProduto(produto: p),
             const SizedBox(height: 8),
             const Text('Forma de pagamento',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
@@ -156,6 +188,53 @@ class _NovaVendaViewState extends State<NovaVendaView> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Resultado da busca: só serve para ADICIONAR o produto à venda.
+class _ResultadoBusca extends StatelessWidget {
+  final Produto produto;
+  final bool noCarrinho;
+  final VoidCallback onAdicionar;
+  const _ResultadoBusca(
+      {required this.produto, required this.noCarrinho, required this.onAdicionar});
+
+  @override
+  Widget build(BuildContext context) {
+    final semEstoque = produto.quantidade <= 0;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Cores.borda),
+      ),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(produto.nome,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text(
+                '${Fmt.moeda(produto.precoVenda)} · Disponível: ${produto.quantidade} ${produto.unidade}.'
+                '${noCarrinho ? ' · Já na venda' : ''}',
+                style: const TextStyle(color: Cores.textoSec, fontSize: 13)),
+          ]),
+        ),
+        SizedBox(
+          height: 48,
+          child: FilledButton.icon(
+            key: Key('adicionar_${produto.id}'),
+            style: FilledButton.styleFrom(
+                minimumSize: const Size(48, 48),
+                textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            onPressed: semEstoque ? null : onAdicionar,
+            icon: const Icon(Icons.add),
+            label: Text(semEstoque ? 'Sem estoque' : 'Adicionar'),
+          ),
+        ),
+      ]),
     );
   }
 }

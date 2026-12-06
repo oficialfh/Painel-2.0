@@ -26,8 +26,22 @@ class VendaViewModel extends ChangeNotifier {
 
   Map<int, int> get quantidades => Map.unmodifiable(_quantidades);
 
+  /// Busca produtos para ADICIONAR à venda. Com o campo vazio, nada é listado:
+  /// a tela mostra apenas os itens que o cliente está comprando (ajuste da rodada 1).
   Future<void> buscar(String texto) async {
-    resultadosBusca = await produtos.listarAtivos(filtro: texto);
+    if (texto.trim().isEmpty) {
+      resultadosBusca = [];
+    } else {
+      final achados = await produtos.listarAtivos(filtro: texto);
+      resultadosBusca = achados.take(8).toList();
+    }
+    notifyListeners();
+  }
+
+  /// Adiciona 1 unidade do produto escolhido na busca e limpa os resultados.
+  void adicionarDaBusca(Produto p) {
+    aumentar(p);
+    resultadosBusca = [];
     notifyListeners();
   }
 
