@@ -73,7 +73,8 @@ class _ResultadoViewState extends State<ResultadoView> {
                               fontWeight: FontWeight.w800,
                               color: Color(0xFF124726))),
                       Text(
-                          '${nomesPagamento[venda.formaPagamento]} · ${venda.itens.length} itens · estoque atualizado',
+                          '${nomesPagamento[venda.formaPagamento]} · ${venda.itens.length} itens · estoque atualizado'
+                          '${venda.nomeCliente != null ? '\nCliente: ${venda.nomeCliente}' : ''}',
                           style: const TextStyle(color: Color(0xFF124726))),
                     ]),
                   ),
