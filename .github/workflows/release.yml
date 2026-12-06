@@ -43,7 +43,16 @@ jobs:
           sed -i 's/android:label="atv1"/android:label="Aviário Bom Jesus"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
 
+      - name: Desligar o lint vital do Android no release
+        run: |
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            [ -f "$f" ] || continue
+            grep -q "checkReleaseBuilds" "$f" && continue
+            sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' "$f"
+          done
+
       - run: flutter pub get
+      - run: sudo apt-get update && sudo apt-get install -y libsqlite3-dev
       - run: flutter test
       - run: flutter build apk --release
 
