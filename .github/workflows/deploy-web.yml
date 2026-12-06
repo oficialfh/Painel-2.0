@@ -1,0 +1,58 @@
+name: Deploy Web (GitHub Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build web (Flutter)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar plataforma web (se ausente)
+        run: |
+          if [ ! -d web ]; then
+            flutter create --platforms=web --org br.com.aviariobomjesus --project-name atv1 .
+            rm -f test/widget_test.dart
+          fi
+          sed -i 's|<title>.*</title>|<title>Aviário Bom Jesus · atv1</title>|' web/index.html
+          sed -i 's|"name": "atv1"|"name": "Aviário Bom Jesus"|; s|"short_name": "atv1"|"short_name": "Aviário"|; s|"theme_color": "#[0-9A-Fa-f]*"|"theme_color": "#1E6B3A"|' web/manifest.json
+
+      - name: Dependências
+        run: flutter pub get
+
+      - name: SQLite WebAssembly (sqlite3.wasm + service worker)
+        run: dart run sqflite_common_ffi_web:setup
+
+      - name: Build web release
+        run: flutter build web --release --base-href /atv1/
+
+      - name: Arquivo de saúde para o monitoramento
+        run: |
+          echo "{\"app\":\"atv1\",\"versao\":\"$(grep '^version:' pubspec.yaml | cut -d' ' -f2)\",\"commit\":\"${GITHUB_SHA::7}\",\"publicado_em\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > build/web/health.json
+          cat build/web/health.json
+
+      - name: Publicar na branch gh-pages (GitHub Pages)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: build/web
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: "deploy: ${{ github.sha }}"
