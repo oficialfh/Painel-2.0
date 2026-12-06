@@ -40,6 +40,34 @@ jobs:
       - name: Testes unitários, de integração e de widget
         run: flutter test --coverage --reporter expanded
 
+      - name: Resumo da cobertura de testes
+        run: |
+          python3 - <<'PY'
+          import os
+          tot = hit = 0
+          por_arquivo = {}
+          atual = None
+          for linha in open('coverage/lcov.info'):
+              linha = linha.strip()
+              if linha.startswith('SF:'):
+                  atual = linha[3:]
+                  por_arquivo[atual] = [0, 0]
+              elif linha.startswith('DA:'):
+                  n = int(linha.split(',')[1])
+                  por_arquivo[atual][0] += 1
+                  por_arquivo[atual][1] += n > 0
+          linhas = ['| Arquivo | Linhas cobertas | % |', '|---|---|---|']
+          for arq, (t, h) in sorted(por_arquivo.items()):
+              tot += t
+              hit += h
+              linhas.append(f'| {arq} | {h}/{t} | {100*h/t:.1f}% |')
+          pct = 100 * hit / tot
+          print(f'COBERTURA TOTAL: {hit}/{tot} linhas = {pct:.1f}%')
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+              f.write(f'## Cobertura de testes: {pct:.1f}% ({hit}/{tot} linhas)\n\n')
+              f.write('\n'.join(linhas) + '\n')
+          PY
+
       - name: Publicar cobertura
         uses: actions/upload-artifact@v4
         with:
