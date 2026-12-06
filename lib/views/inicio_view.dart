@@ -8,6 +8,7 @@ import '../viewmodels/estoque_viewmodel.dart';
 import 'caixa_view.dart';
 import 'clientes_view.dart';
 import 'estoque_view.dart';
+import 'financeiro_view.dart';
 import 'nova_venda_view.dart';
 import 'resultado_view.dart';
 import 'tema.dart';
@@ -119,10 +120,8 @@ class _InicioViewState extends State<InicioView> {
               const SizedBox(width: 10),
               _BotaoMenu(
                   icone: Icons.bar_chart,
-                  rotulo: 'Relatórios',
-                  onTap: () => ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text('Relatórios chegam na próxima versão.')))),
+                  rotulo: 'Financeiro',
+                  onTap: () => _abrir(const FinanceiroView())),
             ]),
           ],
         ),
