@@ -1,5 +1,11 @@
 # atv1 — Gestão para o Aviário Bom Jesus
 
+[![CI](https://github.com/oficialfh/atv1/actions/workflows/ci.yml/badge.svg)](https://github.com/oficialfh/atv1/actions/workflows/ci.yml)
+[![Deploy Web](https://github.com/oficialfh/atv1/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/oficialfh/atv1/actions/workflows/deploy-web.yml)
+[![Monitoramento](https://github.com/oficialfh/atv1/actions/workflows/monitoramento.yml/badge.svg)](https://github.com/oficialfh/atv1/actions/workflows/monitoramento.yml)
+
+**Acesse:** https://oficialfh.github.io/atv1/ · **APK Android:** [Releases](https://github.com/oficialfh/atv1/releases)
+
 Aplicativo mobile (MVP) de gestão de **vendas, caixa e estoque** para o **Aviário Bom Jesus**, pequeno comércio familiar de Curitiba/PR.
 
 Projeto desenvolvido na disciplina de **Projeto de Software** (Análise e Desenvolvimento de Sistemas), alinhado ao **ODS 8 — Trabalho Decente e Crescimento Econômico (meta 8.3)**.
@@ -54,6 +60,12 @@ flutter pub get
 flutter test
 flutter run
 ```
+
+## Publicação e monitoramento
+
+- **Web:** build Flutter Web publicado no GitHub Pages a cada merge na `main` (`deploy-web.yml`). O SQLite roda em WebAssembly e os dados ficam no navegador.
+- **Android:** cada tag `v*` gera uma Release com o APK (`release.yml`).
+- **Monitoramento:** `monitoramento.yml` verifica a cada 30 min a página, o `health.json` (versão e commit publicados), o `sqlite3.wasm` e o `main.dart.js`. Se algo falhar, abre automaticamente uma issue `downtime`; quando volta, fecha a issue.
 
 ## Fluxo de trabalho
 
