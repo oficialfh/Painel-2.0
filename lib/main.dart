@@ -6,6 +6,7 @@ import 'data/app_database.dart';
 import 'data/caixa_repository.dart';
 import 'data/cliente_repository.dart';
 import 'data/financeiro_repository.dart';
+import 'data/plataforma/fabrica_banco.dart';
 import 'data/produto_repository.dart';
 import 'data/venda_repository.dart';
 import 'services/auth_service.dart';
@@ -22,8 +23,17 @@ import 'views/tema.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  configurarFabricaBanco();
   final db = await AppDatabase.abrir();
-  runApp(Atv1App(db: db));
+  runApp(Atv1App(
+    db: db,
+    // Na web o Argon2id roda em Dart compilado para JavaScript: usa a outra
+    // configuração recomendada pela OWASP (7 MiB, 5 iterações) para manter o
+    // login responsivo no navegador.
+    parametrosHash: plataformaWeb
+        ? const ParametrosHash(memoriaKb: 7168, iteracoes: 5)
+        : const ParametrosHash(),
+  ));
 }
 
 /// Composição das camadas (MVVM + Repository) e injeção via Provider.
