@@ -34,7 +34,7 @@ void main() {
     sqfliteFfiInit();
     // Hash real da senha "senha123" com os parâmetros de teste.
     final tmp = await abrirBancoTeste();
-    await AuthService(tmp, parametros: hashTeste).criarUsuario(nome: 'x', login: 'x', senha: 'senha123');
+    await AuthService(tmp, parametros: hashTeste).criarUsuario(nome: 'Temp', login: 'temp', senha: 'senha123');
     final hash = (await tmp.query('usuarios')).first;
     await tmp.close();
 

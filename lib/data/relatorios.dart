@@ -295,6 +295,24 @@ class RelatorioRepository {
     return out;
   }
 
+  /// Participação de cada forma de pagamento por mês (aaaa-mm → forma → valor).
+  Future<Map<String, Map<String, int>>> formasPorMes(Periodo p) async {
+    final r = await db.rawQuery('''
+      SELECT m, forma, SUM(valor) AS v FROM (
+        SELECT substr(v.data_hora,1,7) AS m, v.forma_pagamento AS forma, v.valor_total AS valor FROM venda v
+          WHERE v.$_vendaOk AND v.forma_pagamento <> 'misto' AND v.data_hora >= ? AND v.data_hora < ?
+        UNION ALL
+        SELECT substr(v.data_hora,1,7), vp.forma, vp.valor FROM venda_pagamento vp JOIN venda v ON v.id_venda = vp.id_venda
+          WHERE v.$_vendaOk AND v.data_hora >= ? AND v.data_hora < ?)
+      GROUP BY m, forma ORDER BY m
+    ''', [...p.args, ...p.args]);
+    final out = <String, Map<String, int>>{};
+    for (final x in r) {
+      out.putIfAbsent(x['m'] as String, () => {})[x['forma'] as String] = _n(x['v']);
+    }
+    return out;
+  }
+
   /// Mês com primeira e última venda registradas (para "todo o histórico").
   Future<Periodo> historicoCompleto() async {
     final r = await db.rawQuery('SELECT MIN(data_hora) AS a, MAX(data_hora) AS b FROM venda');

@@ -353,14 +353,15 @@ class CaixaRepository {
     int? idFornecedor,
     DateTime? quando,
     String origem = 'app',
+    String modulo = 'caixa',
   }) async {
-    sessao.exigir(origem == 'app' ? 'caixa' : 'financeiro');
+    sessao.exigir(modulo);
     if (valor <= 0) throw RegraException('O valor deve ser maior que zero.');
     if (!destinosSaida.containsKey(destino)) throw RegraException('Escolha o destino da saída.');
     if (!formasPagamentoSaida.containsKey(formaPagamento)) throw RegraException('Escolha a forma de pagamento.');
     final e = Validadores.texto(descricao, campo: 'a descrição', max: Validadores.maxDescricao);
     if (e != null) throw RegraException(e);
-    final s = origem == 'app' ? await sessaoAberta() : null;
+    final s = modulo == 'caixa' ? await sessaoAberta() : null;
     return db.insert('movimento_caixa', {
       'tipo': 'saida',
       'valor': valor,
