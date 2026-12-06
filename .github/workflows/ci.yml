@@ -106,6 +106,15 @@ jobs:
           sed -i 's/android:label="atv1"/android:label="Aviário Bom Jesus"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
 
+      - name: Desligar o lint vital do Android no release (falha interna do lint com plugins)
+        run: |
+          for f in android/app/build.gradle.kts android/app/build.gradle; do
+            [ -f "$f" ] || continue
+            grep -q "checkReleaseBuilds" "$f" && continue
+            sed -i '0,/^android {/s//android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }/' "$f"
+            sed -n '1,40p' "$f"
+          done
+
       - name: Dependências
         run: flutter pub get
 
