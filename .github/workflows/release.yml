@@ -1,0 +1,49 @@
+name: Release (APK)
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publicar release com APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Instalar Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Gerar projeto Android (se ausente)
+        run: |
+          if [ ! -d android ]; then
+            flutter create --platforms=android --org br.com.aviariobomjesus --project-name atv1 .
+            rm -f test/widget_test.dart
+          fi
+          sed -i 's/android:label="atv1"/android:label="Aviário Bom Jesus"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
+
+      - run: flutter pub get
+      - run: flutter test
+      - run: flutter build apk --release
+
+      - name: Renomear APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk "atv1-aviario-bom-jesus-${GITHUB_REF_NAME}.apk"
+
+      - name: Criar release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: atv1 ${{ github.ref_name }} — Aviário Bom Jesus
+          body_path: RELEASE_NOTES.md
+          files: atv1-aviario-bom-jesus-${{ github.ref_name }}.apk
