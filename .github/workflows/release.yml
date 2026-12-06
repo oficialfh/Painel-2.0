@@ -3,6 +3,15 @@ name: Release (APK)
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: 'Versão da release (ex.: v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+env:
+  VERSAO: ${{ github.event.inputs.versao || github.ref_name }}
 
 permissions:
   contents: write
@@ -39,11 +48,14 @@ jobs:
       - run: flutter build apk --release
 
       - name: Renomear APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk "atv1-aviario-bom-jesus-${GITHUB_REF_NAME}.apk"
+        run: cp build/app/outputs/flutter-apk/app-release.apk "atv1-aviario-bom-jesus-${VERSAO}.apk"
 
       - name: Criar release
         uses: softprops/action-gh-release@v2
         with:
-          name: atv1 ${{ github.ref_name }} — Aviário Bom Jesus
+          tag_name: ${{ env.VERSAO }}
+          target_commitish: ${{ github.sha }}
+          name: atv1 ${{ env.VERSAO }} — Aviário Bom Jesus
           body_path: RELEASE_NOTES.md
-          files: atv1-aviario-bom-jesus-${{ github.ref_name }}.apk
+          make_latest: true
+          files: atv1-aviario-bom-jesus-${{ env.VERSAO }}.apk
