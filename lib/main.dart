@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import 'data/app_database.dart';
 import 'data/caixa_repository.dart';
 import 'data/cliente_repository.dart';
+import 'data/financeiro_repository.dart';
 import 'data/produto_repository.dart';
 import 'data/venda_repository.dart';
 import 'services/auth_service.dart';
@@ -13,6 +14,7 @@ import 'viewmodels/auth_viewmodel.dart';
 import 'viewmodels/caixa_viewmodel.dart';
 import 'viewmodels/cliente_viewmodel.dart';
 import 'viewmodels/estoque_viewmodel.dart';
+import 'viewmodels/financeiro_viewmodel.dart';
 import 'viewmodels/venda_viewmodel.dart';
 import 'views/inicio_view.dart';
 import 'views/login_view.dart';
@@ -45,6 +47,7 @@ class _Atv1AppState extends State<Atv1App> {
   late final VendaRepository vendas = VendaRepository(widget.db);
   late final CaixaRepository caixa = CaixaRepository(widget.db);
   late final ClienteRepository clientes = ClienteRepository(widget.db);
+  late final FinanceiroRepository financeiro = FinanceiroRepository(widget.db);
   late final AuthService auth =
       AuthService(widget.db, parametros: widget.parametrosHash);
 
@@ -58,6 +61,7 @@ class _Atv1AppState extends State<Atv1App> {
         ChangeNotifierProvider(create: (_) => VendaViewModel(vendas, produtos, sessao)),
         ChangeNotifierProvider(create: (_) => CaixaViewModel(caixa, sessao)),
         ChangeNotifierProvider(create: (_) => ClienteViewModel(clientes, sessao)),
+        ChangeNotifierProvider(create: (_) => FinanceiroViewModel(financeiro)),
       ],
       child: MaterialApp(
         title: 'Aviário Bom Jesus',
