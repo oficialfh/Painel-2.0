@@ -7,7 +7,7 @@ import 'package:sqflite/sqflite.dart';
 class AppDatabase {
   AppDatabase._();
 
-  static const int versao = 1;
+  static const int versao = 2;
 
   static Future<Database> abrir({String nomeArquivo = 'atv1.db'}) async {
     final dir = await getDatabasesPath();
@@ -16,6 +16,7 @@ class AppDatabase {
       version: versao,
       onConfigure: configurar,
       onCreate: (db, _) => criarTabelas(db),
+      onUpgrade: migrar,
     );
   }
 
@@ -56,6 +57,8 @@ class AppDatabase {
         'CREATE UNIQUE INDEX ux_produto_nome_ativo ON produto(lower(nome)) WHERE ativo = 1');
     await db.execute('CREATE INDEX ix_produto_validade ON produto(data_validade)');
 
+    await _criarTabelaCliente(db);
+
     await db.execute('''
       CREATE TABLE venda (
         id_venda INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -64,9 +67,11 @@ class AppDatabase {
           ('dinheiro','pix','debito','credito')),
         valor_total INTEGER NOT NULL CHECK (valor_total > 0),
         lucro_total INTEGER NOT NULL,
-        status TEXT NOT NULL DEFAULT 'concluida' CHECK (status IN ('concluida','cancelada'))
+        status TEXT NOT NULL DEFAULT 'concluida' CHECK (status IN ('concluida','cancelada')),
+        id_cliente INTEGER REFERENCES cliente(id_cliente)
       )
     ''');
+    await db.execute('CREATE INDEX ix_venda_cliente ON venda(id_cliente)');
 
     await db.execute('''
       CREATE TABLE item_venda (
@@ -95,5 +100,30 @@ class AppDatabase {
     ''');
     await db.execute(
         'CREATE INDEX ix_movimento_data ON movimento_caixa(data_hora)');
+  }
+
+  /// Migrações versionadas: preservam os dados de quem já usa o app.
+  /// v2 (rodada 1): cadastro de clientes e vínculo opcional da venda ao cliente.
+  static Future<void> migrar(Database db, int de, int para) async {
+    if (de < 2) {
+      await _criarTabelaCliente(db);
+      await db.execute(
+          'ALTER TABLE venda ADD COLUMN id_cliente INTEGER REFERENCES cliente(id_cliente)');
+      await db.execute('CREATE INDEX ix_venda_cliente ON venda(id_cliente)');
+    }
+  }
+
+  static Future<void> _criarTabelaCliente(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE cliente (
+        id_cliente INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL CHECK (length(nome) BETWEEN 1 AND 80),
+        telefone TEXT CHECK (telefone IS NULL OR length(telefone) BETWEEN 8 AND 20),
+        observacao TEXT CHECK (observacao IS NULL OR length(observacao) <= 120),
+        ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1)),
+        criado_em TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX ix_cliente_nome ON cliente(nome)');
   }
 }

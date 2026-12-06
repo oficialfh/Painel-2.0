@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/produto_repository.dart';
 import '../data/venda_repository.dart';
+import '../models/cliente.dart';
 import '../models/produto.dart';
 import '../models/venda.dart';
 import '../services/sessao.dart';
@@ -21,6 +22,7 @@ class VendaViewModel extends ChangeNotifier {
   final Map<int, int> _quantidades = {}; // idProduto -> quantidade
   final Map<int, Produto> _produtosCarrinho = {};
   String? formaPagamento;
+  Cliente? cliente; // opcional
   String? erroGeral;
   bool salvando = false;
 
@@ -77,6 +79,11 @@ class VendaViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  void escolherCliente(Cliente? c) {
+    cliente = c;
+    notifyListeners();
+  }
+
   List<Produto> get itensCarrinho => _produtosCarrinho.values.toList();
 
   /// Total calculado pelo sistema (nunca digitado).
@@ -124,7 +131,11 @@ class VendaViewModel extends ChangeNotifier {
               ))
           .toList();
       final venda = await vendas.registrar(
-          itens: itens, formaPagamento: formaPagamento!, agora: agora());
+          itens: itens,
+          formaPagamento: formaPagamento!,
+          agora: agora(),
+          idCliente: cliente?.id,
+          nomeCliente: cliente?.nome);
       limpar();
       return venda;
     } on EstoqueInsuficienteException catch (e) {
@@ -144,6 +155,7 @@ class VendaViewModel extends ChangeNotifier {
     _quantidades.clear();
     _produtosCarrinho.clear();
     formaPagamento = null;
+    cliente = null;
     erroGeral = null;
     notifyListeners();
   }

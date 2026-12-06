@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/produto.dart';
 import '../models/venda.dart';
 import '../utils/formatters.dart';
+import '../viewmodels/cliente_viewmodel.dart';
 import '../viewmodels/venda_viewmodel.dart';
 import 'resultado_view.dart';
 import 'tema.dart';
@@ -50,6 +51,68 @@ class _NovaVendaViewState extends State<NovaVendaView> {
       ),
     );
     return r ?? false;
+  }
+
+  Future<void> _escolherCliente(VendaViewModel vm) async {
+    final clientes = context.read<ClienteViewModel>();
+    await clientes.carregar();
+    if (!mounted) return;
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: .6,
+        builder: (c, scroll) => ChangeNotifierProvider.value(
+          value: clientes,
+          child: Consumer<ClienteViewModel>(
+            builder: (c, cvm, _) => ListView(
+              controller: scroll,
+              padding: const EdgeInsets.all(16),
+              children: [
+                const Text('Escolher cliente',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                TextField(
+                  maxLength: 80,
+                  decoration: const InputDecoration(
+                      labelText: 'Buscar cliente',
+                      prefixIcon: Icon(Icons.search),
+                      counterText: ''),
+                  onChanged: (t) => cvm.carregar(filtro: t),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  leading: const Icon(Icons.person_outline),
+                  title: const Text('Venda sem cliente'),
+                  onTap: () {
+                    vm.escolherCliente(null);
+                    Navigator.pop(c);
+                  },
+                ),
+                for (final cli in cvm.clientes)
+                  ListTile(
+                    leading: const Icon(Icons.person, color: Cores.verde),
+                    title: Text(cli.nome,
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(cli.telefone ?? 'Sem telefone'),
+                    onTap: () {
+                      vm.escolherCliente(cli);
+                      Navigator.pop(c);
+                    },
+                  ),
+                if (cvm.clientes.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Text('Nenhum cliente encontrado. Cadastre em Início › Clientes.',
+                        style: TextStyle(color: Cores.textoSec)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -139,6 +202,11 @@ class _NovaVendaViewState extends State<NovaVendaView> {
               ),
             for (final p in vm.itensCarrinho) _ItemProduto(produto: p),
             const SizedBox(height: 8),
+            const Text('Cliente (opcional)',
+                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+            const SizedBox(height: 8),
+            _SeletorCliente(onEscolher: () => _escolherCliente(vm)),
+            const SizedBox(height: 14),
             const Text('Forma de pagamento',
                 style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
             const SizedBox(height: 8),
@@ -185,6 +253,58 @@ class _NovaVendaViewState extends State<NovaVendaView> {
                     : (vm.salvando ? 'Salvando...' : 'Finalizar venda')),
               ),
             ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SeletorCliente extends StatelessWidget {
+  final VoidCallback onEscolher;
+  const _SeletorCliente({required this.onEscolher});
+
+  @override
+  Widget build(BuildContext context) {
+    final vm = context.watch<VendaViewModel>();
+    final c = vm.cliente;
+    return Semantics(
+      button: true,
+      label: c == null ? 'Escolher cliente, opcional' : 'Cliente ${c.nome}. Trocar',
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+            side: BorderSide(color: c == null ? Cores.borda : Cores.verde, width: 2),
+            borderRadius: BorderRadius.circular(12)),
+        child: InkWell(
+          key: const Key('seletorCliente'),
+          onTap: onEscolher,
+          borderRadius: BorderRadius.circular(12),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(children: [
+                Icon(c == null ? Icons.person_add_alt : Icons.person,
+                    color: Cores.verde),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(c?.nome ?? 'Toque para escolher (ou deixe sem cliente)',
+                      style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: c == null ? FontWeight.w400 : FontWeight.w700,
+                          color: c == null ? Cores.textoSec : Cores.texto)),
+                ),
+                if (c != null)
+                  IconButton(
+                    tooltip: 'Remover cliente',
+                    onPressed: () => vm.escolherCliente(null),
+                    icon: const Icon(Icons.close),
+                  )
+                else
+                  const Icon(Icons.chevron_right),
+              ]),
+            ),
           ),
         ),
       ),

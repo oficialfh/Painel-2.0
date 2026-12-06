@@ -6,6 +6,7 @@ import '../viewmodels/auth_viewmodel.dart';
 import '../viewmodels/caixa_viewmodel.dart';
 import '../viewmodels/estoque_viewmodel.dart';
 import 'caixa_view.dart';
+import 'clientes_view.dart';
 import 'estoque_view.dart';
 import 'nova_venda_view.dart';
 import 'resultado_view.dart';
@@ -108,6 +109,13 @@ class _InicioViewState extends State<InicioView> {
                   icone: Icons.payments_outlined,
                   rotulo: 'Caixa',
                   onTap: () => _abrir(const CaixaView())),
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              _BotaoMenu(
+                  icone: Icons.groups_outlined,
+                  rotulo: 'Clientes',
+                  onTap: () => _abrir(const ClientesView())),
               const SizedBox(width: 10),
               _BotaoMenu(
                   icone: Icons.bar_chart,
