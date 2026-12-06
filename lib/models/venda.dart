@@ -49,6 +49,8 @@ class Venda {
   final int lucroTotal;
   final String status; // concluida | cancelada
   final List<ItemVenda> itens;
+  final int? idCliente;
+  final String? nomeCliente;
 
   const Venda({
     this.id,
@@ -58,6 +60,8 @@ class Venda {
     required this.lucroTotal,
     this.status = 'concluida',
     this.itens = const [],
+    this.idCliente,
+    this.nomeCliente,
   });
 
   factory Venda.fromMap(Map<String, Object?> m) => Venda(
@@ -67,5 +71,6 @@ class Venda {
         valorTotal: m['valor_total'] as int,
         lucroTotal: m['lucro_total'] as int,
         status: m['status'] as String,
+        idCliente: m['id_cliente'] as int?,
       );
 }

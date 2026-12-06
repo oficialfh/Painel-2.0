@@ -27,6 +27,8 @@ class VendaRepository {
     required List<ItemVenda> itens,
     required String formaPagamento,
     required DateTime agora,
+    int? idCliente,
+    String? nomeCliente,
   }) async {
     final validos = itens.where((i) => i.quantidade > 0).toList();
     if (validos.isEmpty) throw VendaVaziaException();
@@ -60,6 +62,7 @@ class VendaRepository {
         'valor_total': total,
         'lucro_total': lucro,
         'status': 'concluida',
+        'id_cliente': idCliente,
       });
 
       for (final item in validos) {
@@ -86,6 +89,8 @@ class VendaRepository {
         valorTotal: total,
         lucroTotal: lucro,
         itens: validos,
+        idCliente: idCliente,
+        nomeCliente: nomeCliente,
       );
     });
   }
