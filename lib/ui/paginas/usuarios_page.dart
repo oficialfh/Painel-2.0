@@ -60,9 +60,9 @@ class UsuariosPage extends StatelessWidget {
 class _Legenda extends StatelessWidget {
   const _Legenda();
   @override
-  Widget build(BuildContext context) => Card(
+  Widget build(BuildContext context) => const Card(
         color: Cores.azulFundo,
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.all(12),
           child: Text(
             'Administrador master: acesso total, inclusive usuários e configurações.\n'
