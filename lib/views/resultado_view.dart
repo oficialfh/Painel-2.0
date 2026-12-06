@@ -160,9 +160,10 @@ class _ResultadoViewState extends State<ResultadoView> {
   static String _textoValidade(Produto p, DateTime hoje) {
     final d = p.diasParaVencer(hoje)!;
     final data = Fmt.data(p.dataValidade!);
-    if (d < 0) return 'Validade: $data (vencido há ${-d} dias)';
+    String dias(int n) => n == 1 ? '1 dia' : '$n dias';
+    if (d < 0) return 'Validade: $data (vencido há ${dias(-d)})';
     if (d == 0) return 'Validade: $data (vence hoje)';
-    return 'Validade: $data ($d dias)';
+    return 'Validade: $data (${dias(d)})';
   }
 }
 

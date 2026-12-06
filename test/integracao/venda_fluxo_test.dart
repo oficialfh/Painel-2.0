@@ -131,4 +131,23 @@ void main() {
     final lista = await produtos.vencendo(agora);
     expect(lista.map((p) => p.nome), ['Vermífugo aves 20 ml']);
   });
+
+  test('venda lista apenas os itens escolhidos; busca vazia não mostra estoque (rodada 1)',
+      () async {
+    final racao = await produtos.inserir(racaoCalopsita(quantidade: 10));
+    await produtos.inserir(alpiste(quantidade: 2));
+    final vm = VendaViewModel(vendas, produtos, sessao, agora: () => agora);
+
+    await vm.buscar('');
+    expect(vm.resultadosBusca, isEmpty);
+    expect(vm.itensCarrinho, isEmpty);
+
+    await vm.buscar('raç');
+    expect(vm.resultadosBusca.map((p) => p.nome), ['Ração para calopsita 1 kg']);
+
+    vm.adicionarDaBusca(racao);
+    expect(vm.resultadosBusca, isEmpty);
+    expect(vm.itensCarrinho.map((p) => p.nome), ['Ração para calopsita 1 kg']);
+    expect(vm.quantidadeDe(racao.id!), 1);
+  });
 }
