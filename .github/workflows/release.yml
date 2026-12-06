@@ -48,14 +48,14 @@ jobs:
       - run: flutter build apk --release
 
       - name: Renomear APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk "atv1-aviario-bom-jesus-${VERSAO}.apk"
+        run: cp build/app/outputs/flutter-apk/app-release.apk "painel-2.0-aviario-bom-jesus-${VERSAO}.apk"
 
       - name: Criar release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.VERSAO }}
           target_commitish: ${{ github.sha }}
-          name: atv1 ${{ env.VERSAO }} — Aviário Bom Jesus
+          name: Painel 2.0 ${{ env.VERSAO }} — Aviário Bom Jesus
           body_path: RELEASE_NOTES.md
           make_latest: true
-          files: atv1-aviario-bom-jesus-${{ env.VERSAO }}.apk
+          files: painel-2.0-aviario-bom-jesus-${{ env.VERSAO }}.apk

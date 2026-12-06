@@ -1,12 +1,14 @@
-# atv1 — Gestão para o Aviário Bom Jesus
+# Painel 2.0 — Gestão para o Aviário Bom Jesus
 
-[![CI](https://github.com/oficialfh/atv1/actions/workflows/ci.yml/badge.svg)](https://github.com/oficialfh/atv1/actions/workflows/ci.yml)
-[![Deploy Web](https://github.com/oficialfh/atv1/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/oficialfh/atv1/actions/workflows/deploy-web.yml)
-[![Monitoramento](https://github.com/oficialfh/atv1/actions/workflows/monitoramento.yml/badge.svg)](https://github.com/oficialfh/atv1/actions/workflows/monitoramento.yml)
+[![CI](https://github.com/oficialfh/Painel-2.0/actions/workflows/ci.yml/badge.svg)](https://github.com/oficialfh/Painel-2.0/actions/workflows/ci.yml)
+[![Deploy Web](https://github.com/oficialfh/Painel-2.0/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/oficialfh/Painel-2.0/actions/workflows/deploy-web.yml)
+[![Monitoramento](https://github.com/oficialfh/Painel-2.0/actions/workflows/monitoramento.yml/badge.svg)](https://github.com/oficialfh/Painel-2.0/actions/workflows/monitoramento.yml)
 
-**Acesse:** https://oficialfh.github.io/atv1/ · **APK Android:** [Releases](https://github.com/oficialfh/atv1/releases)
+**Acesse:** https://oficialfh.github.io/Painel-2.0/ · **APK Android:** [Releases](https://github.com/oficialfh/Painel-2.0/releases)
 
-Aplicativo mobile (MVP) de gestão de **vendas, caixa e estoque** para o **Aviário Bom Jesus**, pequeno comércio familiar de Curitiba/PR.
+> Evolução do projeto acadêmico **[atv1](https://github.com/oficialfh/atv1)** (MVP entregue na disciplina de Projeto de Software). O histórico completo de commits foi preservado; a partir da versão 2.0 o desenvolvimento continua neste repositório.
+
+Aplicativo mobile de gestão de **vendas, caixa e estoque** para o **Aviário Bom Jesus**, pequeno comércio familiar de Curitiba/PR.
 
 Projeto desenvolvido na disciplina de **Projeto de Software** (Análise e Desenvolvimento de Sistemas), alinhado ao **ODS 8 — Trabalho Decente e Crescimento Econômico (meta 8.3)**.
 

@@ -33,7 +33,7 @@ jobs:
             flutter create --platforms=web --org br.com.aviariobomjesus --project-name atv1 .
             rm -f test/widget_test.dart
           fi
-          sed -i 's|<title>.*</title>|<title>Aviário Bom Jesus · atv1</title>|' web/index.html
+          sed -i 's|<title>.*</title>|<title>Painel 2.0 · Aviário Bom Jesus</title>|' web/index.html
           sed -i 's|"name": "atv1"|"name": "Aviário Bom Jesus"|; s|"short_name": "atv1"|"short_name": "Aviário"|; s|"theme_color": "#[0-9A-Fa-f]*"|"theme_color": "#1E6B3A"|' web/manifest.json
 
       - name: Dependências
@@ -43,11 +43,11 @@ jobs:
         run: dart run sqflite_common_ffi_web:setup
 
       - name: Build web release
-        run: flutter build web --release --base-href /atv1/
+        run: flutter build web --release --base-href /Painel-2.0/
 
       - name: Arquivo de saúde para o monitoramento
         run: |
-          echo "{\"app\":\"atv1\",\"versao\":\"$(grep '^version:' pubspec.yaml | cut -d' ' -f2)\",\"commit\":\"${GITHUB_SHA::7}\",\"publicado_em\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > build/web/health.json
+          echo "{\"app\":\"painel-2.0\",\"versao\":\"$(grep '^version:' pubspec.yaml | cut -d' ' -f2)\",\"commit\":\"${GITHUB_SHA::7}\",\"publicado_em\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > build/web/health.json
           cat build/web/health.json
 
       - name: Publicar na branch gh-pages (GitHub Pages)

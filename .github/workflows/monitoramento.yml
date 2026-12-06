@@ -16,7 +16,7 @@ jobs:
     name: Verificar disponibilidade
     runs-on: ubuntu-latest
     env:
-      URL: https://oficialfh.github.io/atv1/
+      URL: https://oficialfh.github.io/Painel-2.0/
     steps:
       - name: Checar página, saúde e SQLite web
         id: check
