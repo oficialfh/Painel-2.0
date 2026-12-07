@@ -12,7 +12,7 @@ import 'package:sqflite/sqflite.dart';
 class AppDatabase {
   AppDatabase._();
 
-  static const int versao = 3;
+  static const int versao = 4;
 
   static Future<Database> abrir({String nomeArquivo = 'atv1.db'}) async {
     final dir = await getDatabasesPath();
@@ -85,7 +85,8 @@ class AppDatabase {
         taxa_credito REAL NOT NULL DEFAULT 0,
         taxa_parcelado REAL NOT NULL DEFAULT 0,
         prazo_credito_dias INTEGER NOT NULL DEFAULT 30,
-        limite_desconto_vendedor REAL NOT NULL DEFAULT 10
+        limite_desconto_vendedor REAL NOT NULL DEFAULT 10,
+        dias_recompra INTEGER NOT NULL DEFAULT 30
       )
     ''');
     await db.insert('empresa_config', {'id': 1});
@@ -121,7 +122,9 @@ class AppDatabase {
         foto BLOB,
         cadastro_incompleto INTEGER NOT NULL DEFAULT 0 CHECK (cadastro_incompleto IN (0,1)),
         ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1)),
-        criado_em TEXT
+        criado_em TEXT,
+        departamento TEXT,
+        id_fornecedor INTEGER REFERENCES fornecedor(id_fornecedor)
       )
     ''');
     await db.execute(
@@ -187,7 +190,8 @@ class AppDatabase {
         pix TEXT,
         observacao TEXT,
         ativo INTEGER NOT NULL DEFAULT 1 CHECK (ativo IN (0,1)),
-        criado_em TEXT NOT NULL
+        criado_em TEXT NOT NULL,
+        apelido TEXT
       )
     ''');
     await db.execute(
@@ -293,7 +297,8 @@ class AppDatabase {
         id_fornecedor INTEGER REFERENCES fornecedor(id_fornecedor),
         id_usuario INTEGER,
         origem TEXT NOT NULL DEFAULT 'app' CHECK (origem IN ('app','importacao')),
-        observacao TEXT
+        observacao TEXT,
+        id_referencia INTEGER
       )
     ''');
     await db.execute('CREATE INDEX ix_movimento_data ON movimento_caixa(data_hora)');
@@ -327,6 +332,7 @@ class AppDatabase {
   static Future<void> migrar(Database db, int de, int para) async {
     if (de < 2) await _v1ParaV2(db);
     if (de < 3) await _v2ParaV3(db);
+    if (de < 4) await _v3ParaV4(db);
   }
 
   static Future<void> _v1ParaV2(Database db) async {
@@ -342,6 +348,23 @@ class AppDatabase {
   /// v2 → v3: renomeia as tabelas antigas, cria o esquema novo, copia os
   /// dados mapeando colunas e remove as antigas. Chaves estrangeiras são
   /// verificadas só no fim da transação (defer_foreign_keys).
+  /// v4 (melhorias pedidas pelo cliente em 06/12/2026): departamento e
+  /// fornecedor no produto, apelido do fornecedor, dias do aviso de
+  /// recompra e devolução de sangria (referência entre movimentos).
+  static Future<void> _v3ParaV4(Database db) async {
+    Future<void> coluna(String tabela, String nome, String ddl) async {
+      final cols = await db.rawQuery('PRAGMA table_info($tabela)');
+      if (cols.any((c) => c['name'] == nome)) return;
+      await db.execute('ALTER TABLE $tabela ADD COLUMN $nome $ddl');
+    }
+
+    await coluna('produto', 'departamento', 'TEXT');
+    await coluna('produto', 'id_fornecedor', 'INTEGER REFERENCES fornecedor(id_fornecedor)');
+    await coluna('fornecedor', 'apelido', 'TEXT');
+    await coluna('empresa_config', 'dias_recompra', 'INTEGER NOT NULL DEFAULT 30');
+    await coluna('movimento_caixa', 'id_referencia', 'INTEGER');
+  }
+
   static Future<void> _v2ParaV3(Database db) async {
     await db.execute('PRAGMA defer_foreign_keys = ON');
     await db.execute('PRAGMA legacy_alter_table = ON');

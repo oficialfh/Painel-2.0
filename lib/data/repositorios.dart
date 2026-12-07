@@ -53,6 +53,7 @@ class EmpresaConfig {
   final double taxaParcelado;
   final int prazoCreditoDias;
   final double limiteDescontoVendedor;
+  final int diasRecompra;
 
   const EmpresaConfig({
     this.nome = 'Aviário Bom Jesus',
@@ -68,6 +69,7 @@ class EmpresaConfig {
     this.taxaParcelado = 0,
     this.prazoCreditoDias = 30,
     this.limiteDescontoVendedor = 10,
+    this.diasRecompra = 30,
   });
 
   factory EmpresaConfig.fromMap(Map<String, Object?> m) => EmpresaConfig(
@@ -84,6 +86,7 @@ class EmpresaConfig {
         taxaParcelado: (m['taxa_parcelado'] as num).toDouble(),
         prazoCreditoDias: (m['prazo_credito_dias'] as num).toInt(),
         limiteDescontoVendedor: (m['limite_desconto_vendedor'] as num).toDouble(),
+        diasRecompra: (m['dias_recompra'] as num?)?.toInt() ?? 30,
       );
 
   Map<String, Object?> toMap() => {
@@ -100,6 +103,7 @@ class EmpresaConfig {
         'taxa_parcelado': taxaParcelado,
         'prazo_credito_dias': prazoCreditoDias,
         'limite_desconto_vendedor': limiteDescontoVendedor,
+        'dias_recompra': diasRecompra,
       };
 }
 
@@ -114,6 +118,14 @@ class ConfigRepository extends _Base {
     await db.update('empresa_config', c.toMap(), where: 'id = 1');
     await auditar(db, 'config', 'Atualizou as configurações da empresa');
   }
+
+  /// Dias sem comprar para o aviso de recompra (escolha do administrador).
+  Future<void> salvarDiasRecompra(int dias) async {
+    sessao.exigirMaster();
+    if (dias < 1 || dias > 365) throw RegraException('Informe de 1 a 365 dias.');
+    await db.update('empresa_config', {'dias_recompra': dias}, where: 'id = 1');
+    await auditar(db, 'config', 'Aviso de recompra: $dias dias');
+  }
 }
 
 // =================================================================== PRODUTO
@@ -126,6 +138,7 @@ class ProdutoRepository extends _Base {
     if (n != null) e['nome'] = n;
     if (!categorias.containsKey(p.categoria)) e['categoria'] = 'Escolha uma categoria.';
     if (!formasVenda.containsKey(p.formaVenda)) e['formaVenda'] = 'Escolha a forma de venda.';
+    if (p.departamento != null && !departamentos.containsKey(p.departamento)) e['departamento'] = 'Escolha um departamento.';
     if (p.precoVenda <= 0 && p.formaVenda != 'diversos') e['precoVenda'] = 'Informe o preço de venda.';
     if (p.precoCusto < 0) e['precoCusto'] = 'O custo não pode ser negativo.';
     if (p.estoqueMinimo < 0) e['estoqueMinimo'] = 'O mínimo não pode ser negativo.';
@@ -199,12 +212,23 @@ class ProdutoRepository extends _Base {
     String? categoria,
     String? especie,
     String? formaVenda,
+    String? departamento,
+    String? marca,
+    int? idFornecedor,
     String situacao = 'todos',
     int limite = 500,
     bool comFoto = true,
   }) async {
     final where = <String>['ativo = 1'];
     final args = <Object>[];
+    if (marca != null) {
+      where.add('lower(trim(marca)) = lower(trim(?))');
+      args.add(marca);
+    }
+    if (idFornecedor != null) {
+      where.add('id_fornecedor = ?');
+      args.add(idFornecedor);
+    }
     final t = texto.trim();
     if (t.isNotEmpty) {
       where.add("(nome LIKE ? ESCAPE '\\' OR marca LIKE ? ESCAPE '\\' OR codigo_barras = ?)");
@@ -237,10 +261,40 @@ class ProdutoRepository extends _Base {
         ? null
         : ['id_produto', 'nome', 'categoria', 'subcategoria', 'especie', 'marca', 'forma_venda', 'codigo_barras',
            'preco_custo', 'preco_venda', 'quantidade_estoque', 'estoque_minimo', 'estoque_maximo', 'localizacao',
-           'data_validade', 'cadastro_incompleto', 'ativo'];
+           'data_validade', 'cadastro_incompleto', 'ativo', 'departamento', 'id_fornecedor'];
     final r = await db.query('produto',
-        columns: cols, where: where.join(' AND '), whereArgs: args, orderBy: 'nome COLLATE NOCASE', limit: limite);
-    return r.map(Produto.fromMap).toList();
+        columns: cols,
+        where: where.join(' AND '),
+        whereArgs: args,
+        orderBy: 'nome COLLATE NOCASE',
+        limit: departamento == null ? limite : null);
+    final nomes = <int, String>{};
+    if (r.any((m) => m['id_fornecedor'] != null)) {
+      for (final f in await db.query('fornecedor', columns: ['id_fornecedor', 'nome', 'apelido'])) {
+        final ap = f['apelido'] as String?;
+        nomes[f['id_fornecedor'] as int] = (ap == null || ap.trim().isEmpty) ? f['nome'] as String : ap;
+      }
+    }
+    var lista = [
+      for (final m in r)
+        Produto.fromMap({...m, if (m['id_fornecedor'] != null) 'nome_fornecedor': nomes[m['id_fornecedor']]}),
+    ];
+    if (departamento != null) lista = lista.where((p) => p.depto == departamento).take(limite).toList();
+    return lista;
+  }
+
+  /// Marcas cadastradas (para o reajuste por marca e sugestões).
+  Future<List<String>> marcas() async {
+    final r = await db.rawQuery(
+        "SELECT DISTINCT trim(marca) AS m FROM produto WHERE ativo = 1 AND marca IS NOT NULL AND trim(marca) <> '' ORDER BY m COLLATE NOCASE");
+    return [for (final x in r) x['m'] as String];
+  }
+
+  /// Subcategorias já usadas (sugestões no cadastro).
+  Future<List<String>> subcategorias() async {
+    final r = await db.rawQuery(
+        "SELECT DISTINCT trim(subcategoria) AS s FROM produto WHERE ativo = 1 AND subcategoria IS NOT NULL AND trim(subcategoria) <> '' ORDER BY s COLLATE NOCASE");
+    return [for (final x in r) x['s'] as String];
   }
 
   Future<List<Produto>> estoqueBaixo() => listar(situacao: 'baixo', comFoto: false);
@@ -333,11 +387,32 @@ class ProdutoRepository extends _Base {
   }
 
   /// Reajuste de preços em massa (percentual), opcionalmente por categoria/espécie.
-  Future<int> reajustar({required double percentual, String? categoria, String? especie}) async {
+  Future<int> reajustar({
+    required double percentual,
+    String? categoria,
+    String? especie,
+    String? departamento,
+    String? marca,
+    List<int>? idProdutos,
+  }) async {
     sessao.exigir('produtos');
     if (percentual == 0 || percentual.abs() > 200) throw RegraException('Informe um percentual entre -200% e 200%.');
     final where = <String>['ativo = 1'];
     final args = <Object>[];
+    var ids = idProdutos;
+    if (departamento != null) {
+      final doDepto = (await listar(departamento: departamento, comFoto: false, limite: 100000)).map((p) => p.id!).toSet();
+      ids = ids == null ? doDepto.toList() : ids.where(doDepto.contains).toList();
+    }
+    if (ids != null) {
+      if (ids.isEmpty) return 0;
+      where.add('id_produto IN (${List.filled(ids.length, '?').join(',')})');
+      args.addAll(ids);
+    }
+    if (marca != null) {
+      where.add('lower(trim(marca)) = lower(trim(?))');
+      args.add(marca);
+    }
     if (categoria != null) {
       where.add('categoria = ?');
       args.add(categoria);
@@ -424,7 +499,7 @@ class ClienteRepository extends _Base {
     return r.isEmpty ? null : Cliente.fromMap(r.first);
   }
 
-  Future<List<Cliente>> listar({String filtro = '', String situacao = 'todos'}) async {
+  Future<List<Cliente>> listar({String filtro = '', String situacao = 'todos', int diasRecompra = 60}) async {
     final f = filtro.trim();
     final where = <String>['ativo = 1'];
     final args = <Object>[];
@@ -437,15 +512,24 @@ class ClienteRepository extends _Base {
     } else if (situacao == 'aniversariantes') {
       where.add("nascimento IS NOT NULL AND substr(nascimento, 6, 2) = ?");
       args.add(agora().month.toString().padLeft(2, '0'));
-    } else if (situacao == 'inativos60') {
-      where.add("id_cliente NOT IN (SELECT id_cliente FROM venda WHERE id_cliente IS NOT NULL AND data_hora >= ?)");
-      args.add(agora().subtract(const Duration(days: 60)).toIso8601String());
+    } else if (situacao == 'inativos60' || situacao == 'recompra') {
+      // Já comprou alguma vez, mas não compra há [diasRecompra] dias: hora de oferecer de novo.
+      where.add("id_cliente IN (SELECT id_cliente FROM venda WHERE id_cliente IS NOT NULL AND status = 'concluida')");
+      where.add("id_cliente NOT IN (SELECT id_cliente FROM venda WHERE id_cliente IS NOT NULL AND status = 'concluida' AND data_hora >= ?)");
+      args.add(agora().subtract(Duration(days: situacao == 'recompra' ? diasRecompra : 60)).toIso8601String());
     }
     final r = await db.query('cliente',
         columns: ['id_cliente', 'nome', 'telefone', 'observacao', 'nascimento', 'documento', 'endereco', 'animais',
                   'limite_credito', 'consente_contato', 'ativo', 'criado_em'],
         where: where.join(' AND '), whereArgs: args, orderBy: 'nome COLLATE NOCASE', limit: 1000);
     return r.map(Cliente.fromMap).toList();
+  }
+
+  /// Data da última compra de cada cliente (para o aviso de recompra).
+  Future<Map<int, DateTime>> ultimasCompras() async {
+    final r = await db.rawQuery(
+        "SELECT id_cliente, MAX(data_hora) AS u FROM venda WHERE id_cliente IS NOT NULL AND status = 'concluida' GROUP BY id_cliente");
+    return {for (final x in r) x['id_cliente'] as int: DateTime.parse(x['u'] as String)};
   }
 
   Future<Map<String, Object?>> resumo(int id) async {
@@ -503,9 +587,11 @@ class FornecedorRepository extends _Base {
   Future<List<Fornecedor>> listar({String filtro = ''}) async {
     final f = filtro.trim();
     final r = await db.query('fornecedor',
-        where: f.isEmpty ? 'ativo = 1' : "ativo = 1 AND (nome LIKE ? ESCAPE '\\' OR contato LIKE ? ESCAPE '\\')",
-        whereArgs: f.isEmpty ? null : ['%${_escLike(f)}%', '%${_escLike(f)}%'],
-        orderBy: 'nome COLLATE NOCASE');
+        where: f.isEmpty
+            ? 'ativo = 1'
+            : "ativo = 1 AND (nome LIKE ? ESCAPE '\\' OR contato LIKE ? ESCAPE '\\' OR apelido LIKE ? ESCAPE '\\')",
+        whereArgs: f.isEmpty ? null : ['%${_escLike(f)}%', '%${_escLike(f)}%', '%${_escLike(f)}%'],
+        orderBy: "COALESCE(NULLIF(trim(apelido), ''), nome) COLLATE NOCASE");
     return r.map(Fornecedor.fromMap).toList();
   }
 

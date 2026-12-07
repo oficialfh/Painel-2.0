@@ -111,6 +111,7 @@ class _FormUsuarioState extends State<_FormUsuario> {
         );
         await loja.auth.registrar(loja.sessao.idUsuario, 'usuario', 'Criou o usuário ${_login.text.trim()}');
       } else {
+        await loja.auth.atualizarDados(loja.sessao, widget.usuario!.id, nome: _nome.text, login: _login.text, cargo: _cargo.text);
         await loja.auth.atualizarAcesso(loja.sessao, widget.usuario!.id,
             perfil: _perfil, permissoes: _perm, ativo: _ativo);
         if (_senha.text.isNotEmpty) await loja.auth.redefinirSenha(loja.sessao, widget.usuario!.id, _senha.text);
@@ -126,14 +127,12 @@ class _FormUsuarioState extends State<_FormUsuario> {
       child: ListView(padding: const EdgeInsets.all(16), children: [
         TextFormField(
           controller: _nome,
-          enabled: _novo,
           decoration: const InputDecoration(labelText: 'Nome'),
           validator: (v) => Validadores.texto(v, campo: 'o nome'),
         ),
         const SizedBox(height: 12),
         TextFormField(
           controller: _login,
-          enabled: _novo,
           decoration: const InputDecoration(labelText: 'Usuário (login)', helperText: 'De 3 a 40 letras/números, sem espaços'),
           validator: (v) {
             final s = (v ?? '').trim();
@@ -143,10 +142,8 @@ class _FormUsuarioState extends State<_FormUsuario> {
           },
         ),
         const SizedBox(height: 12),
-        if (_novo) ...[
-          TextFormField(controller: _cargo, decoration: const InputDecoration(labelText: 'Cargo (opcional)')),
-          const SizedBox(height: 12),
-        ],
+        TextFormField(controller: _cargo, decoration: const InputDecoration(labelText: 'Cargo (opcional)')),
+        const SizedBox(height: 12),
         TextFormField(
           controller: _senha,
           obscureText: true,

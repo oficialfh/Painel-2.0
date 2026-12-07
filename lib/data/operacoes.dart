@@ -49,8 +49,15 @@ class VendaService {
     bool semHora = false,
     String origem = 'app',
     bool exigirCaixaAberto = true,
+    int? idVendedor,
   }) async {
     sessao.exigir('caixa');
+    final vendedor = idVendedor ?? sessao.idUsuario;
+    if (vendedor != sessao.idUsuario) {
+      if (!sessao.master) throw RegraException('Só o administrador pode registrar venda em nome de outro vendedor.');
+      final u = await db.query('usuarios', columns: ['ativo'], where: 'id_usuario = ?', whereArgs: [vendedor], limit: 1);
+      if (u.isEmpty || u.first['ativo'] != 1) throw RegraException('Vendedor inválido ou desativado.');
+    }
     final validos = itens.where((i) => i.quantidade > 0).toList();
     if (validos.isEmpty) throw RegraException('Adicione pelo menos um produto à venda.');
     if (!formasPagamentoVenda.containsKey(formaPagamento)) throw RegraException('Forma de pagamento inválida.');
@@ -97,7 +104,7 @@ class VendaService {
         'lucro_total': lucro,
         'id_cliente': idCliente,
         'nome_cliente_livre': nomeClienteLivre,
-        'id_usuario': sessao.idUsuario,
+        'id_usuario': vendedor,
         'id_caixa': idCaixa,
         'origem': origem,
         'observacao': observacao,
@@ -342,6 +349,64 @@ class CaixaRepository {
       'id_caixa': s['id_caixa'],
       'id_usuario': sessao.idUsuario,
     });
+  }
+
+  /// Sangrias com valor, motivo, data/hora, quem fez e se o dinheiro voltou
+  /// para o caixa (devolução registrada como suprimento vinculado).
+  Future<List<Map<String, Object?>>> sangrias({int? idCaixa, int limite = 200}) => db.rawQuery('''
+      SELECT s.id_movimento, s.valor, s.descricao, s.data_hora, s.id_caixa, u.nome AS usuario,
+        COALESCE((SELECT SUM(d.valor) FROM movimento_caixa d WHERE d.id_referencia = s.id_movimento AND d.destino = 'suprimento'), 0) AS devolvido,
+        (SELECT MAX(d.data_hora) FROM movimento_caixa d WHERE d.id_referencia = s.id_movimento AND d.destino = 'suprimento') AS devolvido_em
+      FROM movimento_caixa s LEFT JOIN usuarios u ON u.id_usuario = s.id_usuario
+      WHERE s.destino = 'sangria' ${idCaixa == null ? '' : 'AND s.id_caixa = ?'}
+      ORDER BY s.data_hora DESC LIMIT ?
+    ''', [if (idCaixa != null) idCaixa, limite]);
+
+  /// Devolve ao caixa (total ou parte) o dinheiro de uma sangria.
+  Future<void> devolverSangria(int idSangria, {int? valor}) async {
+    sessao.exigir('caixa');
+    final s = await sessaoAberta();
+    if (s == null) throw RegraException('Abra o caixa para registrar a devolução.');
+    final r = await db.rawQuery('''
+      SELECT m.valor, m.descricao,
+        COALESCE((SELECT SUM(d.valor) FROM movimento_caixa d WHERE d.id_referencia = m.id_movimento AND d.destino = 'suprimento'), 0) AS devolvido
+      FROM movimento_caixa m WHERE m.id_movimento = ? AND m.destino = 'sangria'
+    ''', [idSangria]);
+    if (r.isEmpty) throw RegraException('Sangria não encontrada.');
+    final pendente = (r.first['valor'] as int) - (r.first['devolvido'] as int);
+    final v = valor ?? pendente;
+    if (pendente <= 0) throw RegraException('Esta sangria já foi devolvida.');
+    if (v <= 0 || v > pendente) throw RegraException('Informe um valor de até ${Fmt.moeda(pendente)}.');
+    var desc = 'Devolução de sangria #$idSangria';
+    if (desc.length > 120) desc = desc.substring(0, 120);
+    await db.insert('movimento_caixa', {
+      'tipo': 'entrada',
+      'valor': v,
+      'descricao': desc,
+      'forma_pagamento': 'dinheiro',
+      'destino': 'suprimento',
+      'data_hora': agora().toIso8601String(),
+      'id_caixa': s['id_caixa'],
+      'id_usuario': sessao.idUsuario,
+      'id_referencia': idSangria,
+    });
+  }
+
+  /// Vendas da sessão por forma de pagamento (inclui Ag. pagamento e as
+  /// partes do pagamento misto) e o total vendido.
+  Future<Map<String, int>> vendasPorForma(int idCaixa) async {
+    final r = await db.rawQuery('''
+      SELECT forma, SUM(valor) AS v FROM (
+        SELECT forma_pagamento AS forma, valor_total AS valor FROM venda
+          WHERE id_caixa = ? AND status = 'concluida' AND forma_pagamento <> 'misto'
+        UNION ALL
+        SELECT vp.forma, vp.valor FROM venda_pagamento vp JOIN venda v ON v.id_venda = vp.id_venda
+          WHERE v.id_caixa = ? AND v.status = 'concluida')
+      GROUP BY forma
+    ''', [idCaixa, idCaixa]);
+    final out = <String, int>{for (final x in r) x['forma'] as String: (x['v'] as num).toInt()};
+    out['total'] = out.values.fold(0, (a, b) => a + b);
+    return out;
   }
 
   /// Saída do livro caixa (coluna SAÍDA da planilha).

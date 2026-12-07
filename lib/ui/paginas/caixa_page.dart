@@ -5,6 +5,7 @@ import '../../data/operacoes.dart';
 import '../../models/enums.dart';
 import '../../models/modelos.dart';
 import '../../services/loja.dart';
+import '../../services/sessao.dart';
 import '../../utils/formatters.dart';
 import '../seletores.dart';
 import '../tema.dart';
@@ -59,6 +60,8 @@ class _Pdv extends StatefulWidget {
 class _PdvState extends State<_Pdv> {
   final List<_ItemCarrinho> _carrinho = [];
   String _busca = '';
+  String? _departamento;
+  int? _vendedor;
   final _buscaCtrl = TextEditingController();
   String _forma = 'dinheiro';
   String _status = 'finalizado';
@@ -179,10 +182,14 @@ class _PdvState extends State<_Pdv> {
         nomeClienteLivre: _cliente == null && _clienteLivre.text.trim().isNotEmpty ? _clienteLivre.text.trim() : null,
         partesMisto: misto ? partes : const [],
         vencimentoReceber: _vencimento,
+        idVendedor: _vendedor,
         observacao: _obs.text.trim().isEmpty ? null : _obs.text.trim(),
       );
     });
     if (!ok || !mounted) return;
+    String? nomeVendedor;
+    if (_vendedor != null) nomeVendedor = (await loja.auth.buscar(_vendedor!))?.nome;
+    if (!mounted) return;
     final troco = _forma == 'dinheiro' ? (Fmt.centavosDeTexto(_recebido.text) ?? 0) - _total : 0;
     await showDialog<void>(
       context: context,
@@ -193,6 +200,7 @@ class _PdvState extends State<_Pdv> {
           LinhaValor('Total', Fmt.moeda(venda!.valorTotal), destaque: true),
           LinhaValor('Pagamento', rotulo(formasPagamentoVenda, venda!.formaPagamento)),
           LinhaValor('Status', rotulo(statusPagamento, venda!.statusPagamento)),
+          LinhaValor('Vendedor', nomeVendedor ?? loja.sessao.usuario?.nome ?? ''),
           if (troco > 0) LinhaValor('Troco', Fmt.moeda(troco), destaque: true, cor: Cores.azul),
         ]),
         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Nova venda'))],
@@ -273,10 +281,14 @@ class _PdvState extends State<_Pdv> {
           IconButton.outlined(tooltip: 'Item avulso', onPressed: _avulso, icon: const Icon(Icons.playlist_add)),
         ]),
       ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+        child: FiltroDepartamentos(valor: _departamento, aoMudar: (v) => setState(() => _departamento = v)),
+      ),
       Expanded(
         child: Dados<List<Produto>>(
-          chave: (loja.versao, _busca),
-          carregar: () => loja.produtos.listar(texto: _busca, limite: 120),
+          chave: (loja.versao, _busca, _departamento),
+          carregar: () => loja.produtos.listar(texto: _busca, departamento: _departamento, limite: 200),
           construir: (context, l) => l.isEmpty
               ? const Vazio('Nenhum produto. Cadastre em Cadastrar produtos ou use "Item avulso".')
               : GridView.builder(
@@ -322,6 +334,8 @@ class _PdvState extends State<_Pdv> {
       physics: const ClampingScrollPhysics(),
       padding: const EdgeInsets.all(16),
       children: [
+        _Vendedor(valor: _vendedor, aoMudar: (v) => setState(() => _vendedor = v)),
+        const SizedBox(height: 10),
         Row(children: [
           const Expanded(child: Text('Itens da venda', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
           if (_carrinho.isNotEmpty) TextButton(onPressed: () => setState(_carrinho.clear), child: const Text('Limpar')),
@@ -434,6 +448,44 @@ class _PdvState extends State<_Pdv> {
   }
 }
 
+/// Identificação do vendedor na venda. O master pode escolher outro
+/// vendedor ativo (computador compartilhado no balcão).
+class _Vendedor extends StatelessWidget {
+  final int? valor;
+  final ValueChanged<int?> aoMudar;
+  const _Vendedor({required this.valor, required this.aoMudar});
+
+  @override
+  Widget build(BuildContext context) {
+    final loja = context.watch<Loja>();
+    final eu = loja.sessao.usuario;
+    if (!loja.sessao.master) {
+      return Container(
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(color: Cores.okFundo, borderRadius: BorderRadius.circular(10)),
+        child: Row(children: [
+          Miniatura(eu?.foto, icone: Icons.person, tamanho: 32, redonda: true),
+          const SizedBox(width: 8),
+          Expanded(child: Text('Vendedor: ${eu?.nome ?? ''}', style: const TextStyle(fontWeight: FontWeight.w800))),
+        ]),
+      );
+    }
+    return Dados<List<Usuario>>(
+      chave: loja.versao,
+      carregar: loja.auth.listar,
+      construir: (context, us) => Escolha(
+        rotulo: 'Vendedor',
+        valor: '${valor ?? loja.sessao.idUsuario}',
+        opcoes: {
+          for (final u in us.where((u) => u.ativo && (Permissoes.doPerfil(u.perfil, u.permissoes)['caixa'] ?? 0) >= editar))
+            '${u.id}': '${u.nome} (${u.rotuloPerfil})',
+        },
+        aoMudar: (v) => aoMudar(v == null || int.parse(v) == loja.sessao.idUsuario ? null : int.parse(v)),
+      ),
+    );
+  }
+}
+
 Future<void> abrirCaixa(BuildContext context) async {
   final loja = context.read<Loja>();
   final fundo = TextEditingController();
@@ -453,21 +505,40 @@ Future<void> abrirCaixa(BuildContext context) async {
 }
 
 // ========================================================== CAIXA DO DIA
+class _DadosCaixa {
+  final Map<String, Object?>? sessao;
+  final Map<String, int>? resumo;
+  final Map<String, int>? vendas;
+  final List<Map<String, Object?>> sangrias;
+  final List<Map<String, Object?>> historico;
+  const _DadosCaixa(this.sessao, this.resumo, this.vendas, this.sangrias, this.historico);
+}
+
+/// Formas mostradas no resumo do caixa (pedido do cliente: dinheiro, Pix,
+/// cartão débito, cartão crédito e Ag. pagamento, mais o total do dia).
+const _formasResumo = ['dinheiro', 'pix', 'debito', 'credito', 'credito_parcelado', 'ag_pagamento'];
+
 class _CaixaDoDia extends StatelessWidget {
   const _CaixaDoDia();
 
   @override
   Widget build(BuildContext context) {
     final loja = context.watch<Loja>();
-    return Dados<(Map<String, Object?>?, Map<String, int>?, List<Map<String, Object?>>)>(
+    return Dados<_DadosCaixa>(
       chave: loja.versao,
       carregar: () async {
         final s = await loja.caixa.sessaoAberta();
-        final r = s == null ? null : await loja.caixa.resumoSessao(s['id_caixa'] as int);
-        return (s, r, await loja.caixa.historicoSessoes(limite: 30));
+        final id = s?['id_caixa'] as int?;
+        return _DadosCaixa(
+          s,
+          id == null ? null : await loja.caixa.resumoSessao(id),
+          id == null ? null : await loja.caixa.vendasPorForma(id),
+          await loja.caixa.sangrias(idCaixa: id, limite: id == null ? 30 : 200),
+          await loja.caixa.historicoSessoes(limite: 30),
+        );
       },
       construir: (context, d) {
-        final (s, r, hist) = d;
+        final s = d.sessao, r = d.resumo, v = d.vendas;
         return Rolavel(children: [
           if (s == null)
             Secao(
@@ -482,16 +553,17 @@ class _CaixaDoDia extends StatelessWidget {
               titulo: 'Caixa aberto desde ${Fmt.dataHora(DateTime.parse(s['abertura'] as String))}',
               child: Column(children: [
                 Grade(larguraMinima: 170, children: [
-                  Kpi(rotulo: 'Vendas na sessão', valor: '${r!['vendas_qtd'] ?? 0}', icone: Icons.shopping_bag_outlined, detalhe: Fmt.moeda(r['vendas_total'] ?? 0)),
+                  Kpi(rotulo: 'Venda total do caixa', valor: Fmt.moeda(v!['total'] ?? 0), icone: Icons.shopping_bag_outlined,
+                      detalhe: '${r!['vendas_qtd'] ?? 0} vendas'),
                   Kpi(rotulo: 'Fundo de troco', valor: Fmt.moeda(r['inicial'] ?? 0), icone: Icons.savings_outlined, cor: Cores.azul),
-                  Kpi(rotulo: 'Esperado em dinheiro', valor: Fmt.moeda(r['esperado_dinheiro'] ?? 0), icone: Icons.payments_outlined, cor: Cores.serie[2]),
+                  Kpi(rotulo: 'Esperado em dinheiro na gaveta', valor: Fmt.moeda(r['esperado_dinheiro'] ?? 0), icone: Icons.payments_outlined,
+                      cor: Cores.serie[2]),
                 ]),
-                const SizedBox(height: 10),
-                for (final f in ['dinheiro', 'pix', 'debito', 'credito', 'credito_parcelado'])
-                  if ((r['entrada_$f'] ?? 0) > 0) LinhaValor('Entradas em ${rotulo(formasPagamentoVenda, f)}', Fmt.moeda(r['entrada_$f']!)),
-                if ((r['suprimentos'] ?? 0) > 0) LinhaValor('Suprimentos', Fmt.moeda(r['suprimentos']!)),
+                const SizedBox(height: 12),
+                ResumoFormas(vendas: v),
+                const SizedBox(height: 8),
+                if ((r['suprimentos'] ?? 0) > 0) LinhaValor('Suprimentos e devoluções', Fmt.moeda(r['suprimentos']!)),
                 if ((r['sangrias'] ?? 0) > 0) LinhaValor('Sangrias', '− ${Fmt.moeda(r['sangrias']!)}', cor: Cores.perigo),
-                if ((r['saida_dinheiro'] ?? 0) > 0) LinhaValor('Saídas em dinheiro (inclui sangrias)', '− ${Fmt.moeda(r['saida_dinheiro']!)}', cor: Cores.perigo),
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, runSpacing: 8, children: [
                   OutlinedButton.icon(icon: const Icon(Icons.south_west), label: const Text('Sangria'), onPressed: () => _movimento(context, true)),
@@ -500,19 +572,55 @@ class _CaixaDoDia extends StatelessWidget {
                     style: FilledButton.styleFrom(backgroundColor: Cores.azul),
                     icon: const Icon(Icons.lock),
                     label: const Text('Fechar caixa'),
-                    onPressed: () => _fechar(context),
+                    onPressed: () => _fechar(context, v),
                   ),
                 ]),
               ]),
             ),
           ],
           Secao(
+            titulo: s == null ? 'Últimas sangrias' : 'Sangrias deste caixa',
+            ajuda: 'Valor, motivo, data e hora, e se o dinheiro retirado voltou para o caixa.',
+            child: d.sangrias.isEmpty
+                ? const Vazio('Nenhuma sangria registrada.', icone: Icons.south_west)
+                : Column(children: [
+                    for (final g in d.sangrias)
+                      Builder(builder: (_) {
+                        final valor = g['valor'] as int, dev = g['devolvido'] as int;
+                        final pendente = valor - dev;
+                        final situacao = dev == 0 ? 'Não devolvido' : pendente == 0 ? 'Devolvido' : 'Devolvido em parte';
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: ListTile(
+                            leading: const Icon(Icons.south_west, color: Cores.perigo),
+                            title: Text('${Fmt.moeda(valor)} · ${(g['descricao'] as String).replaceFirst('Sangria: ', '')}',
+                                style: const TextStyle(fontWeight: FontWeight.w700)),
+                            subtitle: Text([
+                              Fmt.dataHora(DateTime.parse(g['data_hora'] as String)),
+                              if (g['usuario'] != null) 'por ${g['usuario']}',
+                              if (dev > 0) 'devolvido ${Fmt.moeda(dev)} em ${Fmt.dataHora(DateTime.parse(g['devolvido_em'] as String))}',
+                            ].join(' · ')),
+                            trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 6, children: [
+                              Selo(situacao, tipo: pendente == 0 ? 'ok' : dev == 0 ? 'perigo' : 'atencao'),
+                              if (pendente > 0 && s != null && loja.sessao.pode('caixa', editar))
+                                IconButton(
+                                  tooltip: 'Registrar devolução ao caixa',
+                                  icon: const Icon(Icons.undo, color: Cores.verde),
+                                  onPressed: () => _devolver(context, g['id_movimento'] as int, pendente),
+                                ),
+                            ]),
+                          ),
+                        );
+                      }),
+                  ]),
+          ),
+          Secao(
             titulo: 'Histórico de caixas',
             child: Tabela(
-              colunas: const ['Abertura', 'Fechamento', 'Operador', 'Fundo', 'Esperado', 'Contado', 'Diferença'],
+              colunas: const ['Abertura', 'Fechamento (data e hora)', 'Operador', 'Fundo', 'Esperado', 'Contado', 'Diferença'],
               numericas: const {3, 4, 5, 6},
               linhas: [
-                for (final h in hist)
+                for (final h in d.historico)
                   [
                     Text(Fmt.dataHora(DateTime.parse(h['abertura'] as String))),
                     Text(h['fechamento'] == null ? 'Aberto' : Fmt.dataHora(DateTime.parse(h['fechamento'] as String))),
@@ -535,6 +643,28 @@ class _CaixaDoDia extends StatelessWidget {
     );
   }
 
+  Future<void> _devolver(BuildContext context, int id, int pendente) async {
+    final loja = context.read<Loja>();
+    final valor = TextEditingController(text: (pendente / 100).toStringAsFixed(2).replaceAll('.', ','));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Devolução de sangria'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('Valor pendente: ${Fmt.moeda(pendente)}'),
+          const SizedBox(height: 12),
+          CampoMoeda(valor, 'Valor devolvido ao caixa'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Registrar devolução')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await executar(context, () => loja.caixa.devolverSangria(id, valor: Fmt.centavosDeTexto(valor.text)), sucesso: 'Devolução registrada.');
+  }
+
   Future<void> _movimento(BuildContext context, bool sangria) async {
     final loja = context.read<Loja>();
     final valor = TextEditingController();
@@ -547,6 +677,10 @@ class _CaixaDoDia extends StatelessWidget {
           CampoMoeda(valor, 'Valor'),
           const SizedBox(height: 12),
           TextField(controller: motivo, maxLength: 120, decoration: const InputDecoration(labelText: 'Motivo')),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text('Data e hora: ${Fmt.dataHora(loja.agora())}', style: const TextStyle(color: Cores.textoSec, fontSize: 12.5)),
+          ),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
@@ -560,18 +694,29 @@ class _CaixaDoDia extends StatelessWidget {
         sucesso: sangria ? 'Sangria registrada.' : 'Suprimento registrado.');
   }
 
-  Future<void> _fechar(BuildContext context) async {
+  Future<void> _fechar(BuildContext context, Map<String, int> vendas) async {
     final loja = context.read<Loja>();
     final contado = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Fechar caixa'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('Conte o dinheiro da gaveta e informe o valor. O sistema compara com o esperado depois de fechar.'),
-          const SizedBox(height: 12),
-          CampoMoeda(contado, 'Dinheiro contado'),
-        ]),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('O que entrou neste caixa:', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 6),
+              ResumoFormas(vendas: vendas),
+              const Divider(height: 24),
+              const Text('Conte o dinheiro da gaveta e informe o valor. O sistema compara com o esperado depois de fechar.'),
+              const SizedBox(height: 12),
+              CampoMoeda(contado, 'Dinheiro contado'),
+              const SizedBox(height: 6),
+              Text('Fechamento em ${Fmt.dataHora(loja.agora())}', style: const TextStyle(color: Cores.textoSec, fontSize: 12.5)),
+            ]),
+          ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Fechar caixa')),
@@ -582,21 +727,52 @@ class _CaixaDoDia extends StatelessWidget {
     Map<String, int>? r;
     final feito = await executar(context, () async => r = await loja.caixa.fechar(Fmt.centavosDeTexto(contado.text) ?? 0));
     if (!feito || !context.mounted || r == null) return;
+    final fechamento = loja.agora();
     final dif = r!['diferenca']!;
     await showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Caixa fechado'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          LinhaValor('Esperado em dinheiro', Fmt.moeda(r!['esperado_dinheiro']!)),
-          LinhaValor('Contado', Fmt.moeda(r!['contado']!)),
-          LinhaValor(dif == 0 ? 'Sem diferença' : dif < 0 ? 'Falta' : 'Sobra', Fmt.moeda(dif.abs()),
-              destaque: true, cor: dif == 0 ? Cores.verde : dif < 0 ? Cores.perigo : Cores.azul),
-          LinhaValor('Vendas na sessão', '${r!['vendas_qtd']} · ${Fmt.moeda(r!['vendas_total']!)}'),
-        ]),
+        content: SizedBox(
+          width: 420,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              LinhaValor('Data e hora do fechamento', Fmt.dataHora(fechamento), destaque: true),
+              const Divider(),
+              ResumoFormas(vendas: vendas),
+              const Divider(),
+              LinhaValor('Esperado em dinheiro', Fmt.moeda(r!['esperado_dinheiro']!)),
+              LinhaValor('Contado', Fmt.moeda(r!['contado']!)),
+              LinhaValor(dif == 0 ? 'Sem diferença' : dif < 0 ? 'Falta' : 'Sobra', Fmt.moeda(dif.abs()),
+                  destaque: true, cor: dif == 0 ? Cores.verde : dif < 0 ? Cores.perigo : Cores.azul),
+            ]),
+          ),
+        ),
         actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
       ),
     );
+  }
+}
+
+/// Resumo por forma de pagamento e a venda total do dia (todas somadas).
+class ResumoFormas extends StatelessWidget {
+  final Map<String, int> vendas;
+  const ResumoFormas({super.key, required this.vendas});
+
+  @override
+  Widget build(BuildContext context) {
+    final misto = vendas.entries.where((e) => !_formasResumo.contains(e.key) && e.key != 'total' && e.value > 0);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final f in _formasResumo)
+        LinhaValor(rotulo(formasPagamentoVenda, f), Fmt.moeda(vendas[f] ?? 0),
+            cor: f == 'ag_pagamento' && (vendas[f] ?? 0) > 0 ? Cores.laranjaForte : null),
+      for (final e in misto) LinhaValor(rotulo(formasPagamentoVenda, e.key), Fmt.moeda(e.value)),
+      const Divider(height: 14),
+      LinhaValor('VENDA TOTAL DO DIA', Fmt.moeda(vendas['total'] ?? 0), destaque: true, cor: Cores.verdeForte),
+      if ((vendas['ag_pagamento'] ?? 0) > 0)
+        Text('Recebido agora (sem Ag. pagamento): ${Fmt.moeda((vendas['total'] ?? 0) - (vendas['ag_pagamento'] ?? 0))}',
+            textAlign: TextAlign.right, style: const TextStyle(fontSize: 12.5, color: Cores.textoSec)),
+    ]);
   }
 }
 
@@ -788,7 +964,7 @@ class _FormSaidaState extends State<FormSaida> {
             construir: (context, l) => Escolha(
               rotulo: 'Fornecedor',
               valor: _fornecedor?.toString(),
-              opcoes: {for (final f in l) '${f.id}': f.nome},
+              opcoes: {for (final f in l) '${f.id}': f.exibicao},
               permitirVazio: true,
               textoVazio: 'Não informado',
               aoMudar: (v) => setState(() => _fornecedor = v == null ? null : int.parse(v)),
@@ -889,6 +1065,7 @@ class _VendasState extends State<_Vendas> {
                       Fmt.dataHora(DateTime.parse(v['data_hora'] as String)),
                       rotulo(formasPagamentoVenda, v['forma_pagamento'] as String),
                       if (v['nome_cliente'] != null) '${v['nome_cliente']}',
+                      if (v['usuario'] != null && v['origem'] != 'importacao') 'vendedor: ${v['usuario']}',
                       if (v['origem'] == 'importacao') 'planilha',
                     ].join(' · ')),
                     trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [

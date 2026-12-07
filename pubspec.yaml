@@ -1,7 +1,7 @@
 name: atv1
 description: "Painel 2.0 - Ecossistema de gestão do Aviário Bom Jesus (vendas, caixa, estoque, financeiro, clientes, fornecedores e contas)."
 publish_to: 'none'
-version: 2.0.0+20
+version: 2.1.0+21
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -34,3 +34,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logo.png
+    - assets/simbolo.png

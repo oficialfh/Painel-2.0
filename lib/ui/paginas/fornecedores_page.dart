@@ -67,7 +67,7 @@ class _ListaState extends State<_Lista> {
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
                         leading: const CircleAvatar(backgroundColor: Cores.okFundo, child: Icon(Icons.local_shipping, color: Cores.verde)),
-                        title: Text(f.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        title: Text(f.exibicao, style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text([
                           if (f.contato != null) f.contato!,
                           if (f.telefone != null) f.telefone!,
@@ -75,7 +75,7 @@ class _ListaState extends State<_Lista> {
                           if (f.condicaoPagamento != null) f.condicaoPagamento!,
                         ].join(' · ')),
                         trailing: const Icon(Icons.chevron_right),
-                        onTap: () => abrirFormulario(context, titulo: f.nome, corpo: (c) => _Detalhe(f: f)),
+                        onTap: () => abrirFormulario(context, titulo: f.exibicao, corpo: (c) => _Detalhe(f: f)),
                       ),
                     ),
                 ]),
@@ -93,11 +93,15 @@ class _Detalhe extends StatelessWidget {
   Widget build(BuildContext context) {
     final loja = context.watch<Loja>();
     final pode = loja.sessao.pode('fornecedores', editar);
-    return Dados<(Map<String, Object?>, List<Map<String, Object?>>)>(
+    return Dados<(Map<String, Object?>, List<Map<String, Object?>>, List<Produto>)>(
       chave: loja.versao,
-      carregar: () async => (await loja.fornecedores.resumo(f.id!), await loja.fornecedores.entradas(idFornecedor: f.id)),
+      carregar: () async => (
+        await loja.fornecedores.resumo(f.id!),
+        await loja.fornecedores.entradas(idFornecedor: f.id),
+        await loja.produtos.listar(idFornecedor: f.id, comFoto: false),
+      ),
       construir: (context, d) {
-        final (r, entradas) = d;
+        final (r, entradas, produtos) = d;
         return ListView(padding: const EdgeInsets.all(16), children: [
           Grade(larguraMinima: 160, children: [
             Kpi(rotulo: 'Total pago', valor: Fmt.moeda(r['total'] as num? ?? 0), icone: Icons.payments_outlined),
@@ -110,6 +114,13 @@ class _Detalhe extends StatelessWidget {
           if (f.pix != null) LinhaValor('Chave Pix', f.pix!),
           if (f.prazoEntregaDias != null) LinhaValor('Prazo de entrega', '${f.prazoEntregaDias} dias'),
           if (f.observacao != null) LinhaValor('Observação', f.observacao!),
+          if (f.condicaoPagamento != null) LinhaValor('Pagamento', f.condicaoPagamento!),
+          const SizedBox(height: 12),
+          Text('Rações / produtos deste fornecedor (${produtos.length})', style: const TextStyle(fontWeight: FontWeight.w800)),
+          if (produtos.isEmpty)
+            const Text('Nenhum produto vinculado. Escolha o fornecedor no cadastro do produto.', style: TextStyle(color: Cores.textoSec)),
+          for (final p in produtos)
+            LinhaValor('${p.nome}${p.marca == null ? '' : ' · ${p.marca}'}', '${Fmt.qtd(p.quantidade)} em estoque'),
           const SizedBox(height: 12),
           const Text('Últimas entradas', style: TextStyle(fontWeight: FontWeight.w800)),
           if (entradas.isEmpty) const Vazio('Nenhuma entrada registrada.'),
@@ -162,13 +173,21 @@ class _FormState extends State<_Form> {
   final _form = GlobalKey<FormState>();
   late final f = widget.f;
   late final _nome = TextEditingController(text: f?.nome);
+  late final _apelido = TextEditingController(text: f?.apelido);
+  late final Set<String> _condicoes = {
+    for (final c in (f?.condicaoPagamento ?? '').split(RegExp(r'\s*[,;]\s*'))) if (condicoesFornecedor.contains(c.trim())) c.trim(),
+  };
+  late final _condExtra = TextEditingController(
+      text: (f?.condicaoPagamento ?? '')
+          .split(RegExp(r'\s*[,;]\s*'))
+          .where((c) => c.trim().isNotEmpty && !condicoesFornecedor.contains(c.trim()))
+          .join(', '));
   late final _doc = TextEditingController(text: f?.documento);
   late final _contato = TextEditingController(text: f?.contato);
   late final _tel = TextEditingController(text: f?.telefone);
   late final _email = TextEditingController(text: f?.email);
   late final _cidade = TextEditingController(text: f?.cidade);
   late final _prazo = TextEditingController(text: f?.prazoEntregaDias?.toString());
-  late final _cond = TextEditingController(text: f?.condicaoPagamento);
   late final _pix = TextEditingController(text: f?.pix);
   late final _obs = TextEditingController(text: f?.observacao);
 
@@ -179,7 +198,13 @@ class _FormState extends State<_Form> {
     return Form(
       key: _form,
       child: ListView(padding: const EdgeInsets.all(16), children: [
-        TextFormField(controller: _nome, decoration: const InputDecoration(labelText: 'Nome / razão social'), validator: (v) => Validadores.texto(v, campo: 'o nome')),
+        TextFormField(
+          controller: _apelido,
+          decoration: const InputDecoration(
+              labelText: 'Nome do fornecedor (como a loja chama)', helperText: 'Ex.: Fabinho Morcego', prefixIcon: Icon(Icons.badge_outlined)),
+        ),
+        const SizedBox(height: 12),
+        TextFormField(controller: _nome, decoration: const InputDecoration(labelText: 'Razão social / empresa'), validator: (v) => Validadores.texto(v, campo: 'a razão social')),
         const SizedBox(height: 12),
         Grade(larguraMinima: 220, espaco: 12, children: [
           TextFormField(controller: _doc, decoration: const InputDecoration(labelText: 'CNPJ/CPF (opcional)')),
@@ -188,9 +213,21 @@ class _FormState extends State<_Form> {
           TextFormField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-mail')),
           TextFormField(controller: _cidade, decoration: const InputDecoration(labelText: 'Cidade')),
           TextFormField(controller: _prazo, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Prazo de entrega', suffixText: 'dias')),
-          TextFormField(controller: _cond, decoration: const InputDecoration(labelText: 'Condição de pagamento', helperText: 'Ex.: boleto 28 dias')),
           TextFormField(controller: _pix, decoration: const InputDecoration(labelText: 'Chave Pix')),
         ]),
+        const SizedBox(height: 14),
+        const Text('Formas de pagamento aceitas pelo fornecedor', style: TextStyle(fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          for (final c in condicoesFornecedor)
+            FilterChip(
+              label: Text(c),
+              selected: _condicoes.contains(c),
+              onSelected: (v) => setState(() => v ? _condicoes.add(c) : _condicoes.remove(c)),
+            ),
+        ]),
+        const SizedBox(height: 8),
+        TextFormField(controller: _condExtra, decoration: const InputDecoration(labelText: 'Prazo / detalhe (opcional)', helperText: 'Ex.: boleto 28 dias, 3x sem juros')),
         const SizedBox(height: 12),
         TextFormField(controller: _obs, maxLength: 120, decoration: const InputDecoration(labelText: 'Observação')),
         const SizedBox(height: 12),
@@ -211,7 +248,11 @@ class _FormState extends State<_Form> {
                 email: _v(_email),
                 cidade: _v(_cidade),
                 prazoEntregaDias: int.tryParse(_prazo.text.trim()),
-                condicaoPagamento: _v(_cond),
+                condicaoPagamento: [
+                  ...condicoesFornecedor.where(_condicoes.contains),
+                  if (_condExtra.text.trim().isNotEmpty) _condExtra.text.trim(),
+                ].join(', '),
+                apelido: _v(_apelido),
                 pix: _v(_pix),
                 observacao: _v(_obs),
               )),
@@ -292,7 +333,7 @@ class _EntradaState extends State<_Entrada> {
             construir: (context, l) => Escolha(
               rotulo: 'Fornecedor',
               valor: _fornecedor?.id?.toString(),
-              opcoes: {for (final f in l) '${f.id}': f.nome},
+              opcoes: {for (final f in l) '${f.id}': f.exibicao},
               permitirVazio: true,
               textoVazio: 'Sem fornecedor',
               aoMudar: (v) => setState(() => _fornecedor = v == null ? null : l.firstWhere((f) => '${f.id}' == v)),

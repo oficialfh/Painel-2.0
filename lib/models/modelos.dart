@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import '../utils/formatters.dart';
+import 'enums.dart';
 
 double _d(Object? v) => v == null ? 0 : (v as num).toDouble();
 int _i(Object? v) => v == null ? 0 : (v as num).toInt();
@@ -26,6 +27,9 @@ class Produto {
   final Uint8List? foto;
   final bool cadastroIncompleto;
   final bool ativo;
+  final String? departamento;
+  final int? idFornecedor;
+  final String? nomeFornecedor; // só leitura (junção)
 
   const Produto({
     this.id,
@@ -46,7 +50,15 @@ class Produto {
     this.foto,
     this.cadastroIncompleto = false,
     this.ativo = true,
+    this.departamento,
+    this.idFornecedor,
+    this.nomeFornecedor,
   });
+
+  /// Departamento escolhido ou, se vazio, o sugerido pela categoria.
+  String get depto =>
+      departamento ??
+      departamentoSugerido(categoria: categoria, especie: especie, formaVenda: formaVenda, subcategoria: subcategoria);
 
   bool get estoqueBaixo => quantidade <= estoqueMinimo;
   bool get granel => formaVenda == 'granel';
@@ -82,6 +94,8 @@ class Produto {
     Uint8List? foto,
     bool? cadastroIncompleto,
     bool? ativo,
+    String? departamento,
+    int? idFornecedor,
   }) =>
       Produto(
         id: id ?? this.id,
@@ -102,6 +116,9 @@ class Produto {
         foto: foto ?? this.foto,
         cadastroIncompleto: cadastroIncompleto ?? this.cadastroIncompleto,
         ativo: ativo ?? this.ativo,
+        departamento: departamento ?? this.departamento,
+        idFornecedor: idFornecedor ?? this.idFornecedor,
+        nomeFornecedor: nomeFornecedor,
       );
 
   /// Mapa para gravação. A quantidade em estoque NÃO é gravada aqui:
@@ -124,6 +141,8 @@ class Produto {
         'foto': foto,
         'cadastro_incompleto': cadastroIncompleto ? 1 : 0,
         'ativo': ativo ? 1 : 0,
+        'departamento': departamento,
+        'id_fornecedor': idFornecedor,
       };
 
   factory Produto.fromMap(Map<String, Object?> m) => Produto(
@@ -145,6 +164,9 @@ class Produto {
         foto: m['foto'] as Uint8List?,
         cadastroIncompleto: _i(m['cadastro_incompleto']) == 1,
         ativo: _i(m['ativo']) == 1,
+        departamento: m['departamento'] as String?,
+        idFornecedor: m['id_fornecedor'] as int?,
+        nomeFornecedor: m['nome_fornecedor'] as String?,
       );
 }
 
@@ -229,10 +251,12 @@ class Fornecedor {
   final String? pix;
   final String? observacao;
   final bool ativo;
+  final String? apelido; // nome pelo qual a loja conhece (ex.: "Fabinho Morcego")
 
   const Fornecedor({
     this.id,
     required this.nome,
+    this.apelido,
     this.documento,
     this.contato,
     this.telefone,
@@ -258,7 +282,11 @@ class Fornecedor {
         'pix': _vazio(pix),
         'observacao': _vazio(observacao),
         'ativo': ativo ? 1 : 0,
+        'apelido': _vazio(apelido),
       };
+
+  /// Nome para exibir: "Apelido (Razão social)" quando houver apelido.
+  String get exibicao => (apelido == null || apelido!.trim().isEmpty) ? nome : '${apelido!} ($nome)';
 
   factory Fornecedor.fromMap(Map<String, Object?> m) => Fornecedor(
         id: m['id_fornecedor'] as int?,
@@ -273,6 +301,7 @@ class Fornecedor {
         pix: m['pix'] as String?,
         observacao: m['observacao'] as String?,
         ativo: _i(m['ativo']) == 1,
+        apelido: m['apelido'] as String?,
       );
 }
 

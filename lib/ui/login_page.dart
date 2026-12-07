@@ -84,7 +84,9 @@ class _LoginPageState extends State<LoginPage> {
                             key: _form,
                             child: AutofillGroup(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                                Image.asset('assets/logo.png', height: 96, semanticLabel: 'Logo Aviário Bom Jesus'),
+                                Center(
+                                  child: Image.asset('assets/simbolo.png', height: 128, width: 128, semanticLabel: 'Símbolo Aviário Bom Jesus'),
+                                ),
                                 const SizedBox(height: 8),
                                 const Text('Painel 2.0',
                                     textAlign: TextAlign.center, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),

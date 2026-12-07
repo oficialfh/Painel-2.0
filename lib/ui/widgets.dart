@@ -4,6 +4,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../data/repositorios.dart';
+import '../models/enums.dart';
 import '../models/modelos.dart';
 import '../services/auth_service.dart';
 import '../services/loja.dart';
@@ -278,34 +279,131 @@ class Kpi extends StatelessWidget {
 
 double? variacao(num atual, num anterior) => anterior == 0 ? null : (atual - anterior) / anterior;
 
-/// Selo de situação com cor e texto (nunca só cor — acessibilidade).
+/// Selo de situação com cor forte e texto (nunca só cor — acessibilidade).
 class Selo extends StatelessWidget {
   final String texto;
   final String tipo; // ok | atencao | perigo | info | neutro
   const Selo(this.texto, {super.key, this.tipo = 'neutro'});
 
   static String tipoDaSituacao(String s) => switch (s) {
-        'Paga' || 'Finalizado' || 'Em dia' || 'OK' => 'ok',
-        'Vencida' || 'Em débito' || 'Zerado' || 'Vencido' || 'Cancelada' => 'perigo',
-        'Vence hoje' || 'Aguardando pagamento' || 'Baixo' || 'Vencendo' || 'Paga parcialmente' || 'Incompleto' => 'atencao',
+        'Paga' || 'Finalizado' || 'Em dia' || 'OK' || 'Normal' => 'ok',
+        'Vencida' || 'Vence hoje' || 'Em débito' || 'Zerado' || 'Vencido' || 'Vencendo' || 'Cancelada' => 'perigo',
+        'Em aberto' || 'Aguardando pagamento' || 'Baixo' || 'Paga parcialmente' || 'Incompleto' => 'atencao',
         _ => 'info',
+      };
+
+  static Color corDoTipo(String tipo) => switch (tipo) {
+        'ok' => Cores.verdeForte,
+        'atencao' => Cores.laranjaForte,
+        'perigo' => Cores.vermelhoForte,
+        'info' => Cores.azulForte,
+        _ => const Color(0xFF5B635D),
       };
 
   @override
   Widget build(BuildContext context) {
-    final (fundo, borda, cor) = switch (tipo) {
-      'ok' => (Cores.okFundo, Cores.okBorda, Cores.verdeEscuro),
-      'atencao' => (Cores.alertaFundo, Cores.alertaBorda, Cores.alerta),
-      'perigo' => (Cores.perigoFundo, Cores.perigoBorda, Cores.perigoTexto),
-      'info' => (Cores.azulFundo, const Color(0xFFA9C4E0), Cores.azul),
-      _ => (const Color(0xFFF0F2F0), Cores.borda, Cores.textoSec),
-    };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: fundo, border: Border.all(color: borda), borderRadius: BorderRadius.circular(20)),
-      child: Text(texto, style: TextStyle(color: cor, fontSize: 12, fontWeight: FontWeight.w700)),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: BoxDecoration(color: corDoTipo(tipo), borderRadius: BorderRadius.circular(20)),
+      child: Text(texto, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
     );
   }
+}
+
+/// Indicador de estoque (cores do cliente): vencido/vencendo = vermelho
+/// forte, baixo = laranja forte, normal = verde forte. Mostra os dois
+/// quando o produto está baixo e perto da validade.
+class SeloEstoque extends StatelessWidget {
+  final Produto produto;
+  final DateTime hoje;
+  final int diasValidade;
+  const SeloEstoque({super.key, required this.produto, required this.hoje, this.diasValidade = 30});
+
+  @override
+  Widget build(BuildContext context) {
+    final p = produto;
+    final dias = p.diasParaVencer(hoje);
+    final selos = <Widget>[
+      if (dias != null && dias < 0) const Selo('Vencido', tipo: 'perigo')
+      else if (dias != null && dias <= diasValidade) Selo(dias == 0 ? 'Vence hoje' : 'Vence em $dias d', tipo: 'perigo'),
+      if (p.quantidade <= 0) const Selo('Zerado', tipo: 'perigo')
+      else if (p.estoqueBaixo) const Selo('Baixo', tipo: 'atencao'),
+    ];
+    if (selos.isEmpty) return const Selo('Normal', tipo: 'ok');
+    return Wrap(spacing: 4, runSpacing: 4, alignment: WrapAlignment.end, children: selos);
+  }
+}
+
+/// Faixa de departamentos (Ração cachorro, Ração de gato, Doces, Refri,
+/// A granel, Brinde, Acessórios...) para segmentar listas e o caixa.
+class FiltroDepartamentos extends StatelessWidget {
+  final String? valor;
+  final ValueChanged<String?> aoMudar;
+  const FiltroDepartamentos({super.key, required this.valor, required this.aoMudar});
+
+  static const icones = <String, IconData>{
+    'racao_caes': Icons.pets,
+    'racao_gatos': Icons.cruelty_free_outlined,
+    'racao_passaros': Icons.flutter_dash,
+    'a_granel': Icons.scale_outlined,
+    'sementes': Icons.grass,
+    'doces': Icons.cake_outlined,
+    'refri': Icons.local_drink_outlined,
+    'brinde': Icons.card_giftcard,
+    'acessorios': Icons.toys_outlined,
+    'higiene': Icons.soap_outlined,
+    'farmacia': Icons.medication_outlined,
+    'gaiolas': Icons.house_siding,
+    'outros': Icons.category_outlined,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(children: [
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: ChoiceChip(label: const Text('Todos'), selected: valor == null, onSelected: (_) => aoMudar(null)),
+        ),
+        for (final d in departamentos.entries)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ChoiceChip(
+              avatar: Icon(icones[d.key], size: 18, color: valor == d.key ? Colors.white : Cores.verde),
+              label: Text(d.value, style: TextStyle(color: valor == d.key ? Colors.white : null, fontWeight: FontWeight.w700)),
+              showCheckmark: false,
+              selectedColor: Cores.verde,
+              selected: valor == d.key,
+              onSelected: (_) => aoMudar(valor == d.key ? null : d.key),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Botão de filtro colorido: contorno na cor quando livre, preenchido
+/// (texto branco) quando selecionado.
+class FiltroColorido extends StatelessWidget {
+  final String texto;
+  final bool selecionado;
+  final Color cor;
+  final VoidCallback aoTocar;
+  final IconData? icone;
+  const FiltroColorido({super.key, required this.texto, required this.selecionado, required this.cor, required this.aoTocar, this.icone});
+
+  @override
+  Widget build(BuildContext context) => FilterChip(
+        avatar: icone == null ? null : Icon(icone, size: 18, color: selecionado ? Colors.white : cor),
+        label: Text(texto, style: TextStyle(color: selecionado ? Colors.white : cor, fontWeight: FontWeight.w800)),
+        selected: selecionado,
+        showCheckmark: false,
+        selectedColor: cor,
+        backgroundColor: cor.withValues(alpha: .08),
+        side: BorderSide(color: cor, width: 1.6),
+        onSelected: (_) => aoTocar(),
+      );
 }
 
 class Vazio extends StatelessWidget {

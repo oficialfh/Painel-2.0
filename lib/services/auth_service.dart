@@ -146,6 +146,27 @@ class AuthService {
     await registrar(sessao.idUsuario, 'usuario', 'Alterou acesso do usuário #$id');
   }
 
+  /// O master corrige nome, login e cargo de qualquer usuário (mesmo perfil
+  /// ou não), sem precisar apagar e criar de novo.
+  Future<void> atualizarDados(Sessao sessao, int id, {required String nome, required String login, String? cargo}) async {
+    sessao.exigirMaster();
+    final n = nome.trim(), l = login.trim().toLowerCase();
+    if (n.isEmpty || n.length > 80) throw ArgumentError('Informe o nome (até 80 caracteres).');
+    if (l.length < 3 || l.length > 40 || !RegExp(r'^[a-z0-9._-]+$').hasMatch(l)) {
+      throw ArgumentError('Login inválido: de 3 a 40 letras, números, ponto, hífen ou _.');
+    }
+    final outro = await db.query('usuarios',
+        columns: ['id_usuario'], where: 'lower(login) = ? AND id_usuario <> ?', whereArgs: [l, id], limit: 1);
+    if (outro.isNotEmpty) throw LoginDuplicadoException();
+    await db.update('usuarios', {'nome': n, 'login': l, 'cargo': (cargo ?? '').trim().isEmpty ? null : cargo!.trim()},
+        where: 'id_usuario = ?', whereArgs: [id]);
+    if (id == sessao.idUsuario) {
+      final u = await buscar(id);
+      if (u != null) sessao.atualizarUsuario(u);
+    }
+    await registrar(sessao.idUsuario, 'usuario', 'Alterou os dados do usuário #$id');
+  }
+
   Future<void> redefinirSenha(Sessao sessao, int id, String nova) async {
     sessao.exigirMaster();
     await _gravarSenha(id, nova);

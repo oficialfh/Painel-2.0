@@ -5,7 +5,7 @@ library;
 /// Forma de venda do produto (coluna TIPO da planilha).
 const Map<String, String> formasVenda = {
   'granel': 'A granel / kg',
-  'und_pct': 'Und / Pct',
+  'und_pct': 'Pct',
   'fardo': 'Fardo',
   'diversos': 'Mercadorias diversas',
 };
@@ -85,6 +85,53 @@ const Map<String, String> categorias = {
   'veterinario': 'Veterinário',
   'outros': 'Outros (bebidas, doces, higiene...)',
 };
+
+/// Departamentos (segmentação pedida pelo cliente em 06/12/2026): é o
+/// primeiro nível do produto, usado nos filtros do caixa e das listas.
+/// Departamento → categoria → subcategoria.
+const Map<String, String> departamentos = {
+  'racao_caes': 'Ração cachorro',
+  'racao_gatos': 'Ração de gato',
+  'racao_passaros': 'Ração de pássaros',
+  'a_granel': 'A granel',
+  'sementes': 'Sementes e misturas',
+  'doces': 'Doces',
+  'refri': 'Refri e bebidas',
+  'brinde': 'Brinde',
+  'acessorios': 'Acessórios',
+  'higiene': 'Higiene e limpeza',
+  'farmacia': 'Farmácia veterinária',
+  'gaiolas': 'Gaiolas e viveiros',
+  'outros': 'Outros',
+};
+
+/// Departamento sugerido quando o produto ainda não tem um escolhido.
+String departamentoSugerido({required String categoria, String? especie, required String formaVenda, String? subcategoria}) {
+  final sub = (subcategoria ?? '').toLowerCase();
+  if (sub.contains('bebida') || sub.contains('refri')) return 'refri';
+  if (sub.contains('doce') || sub.contains('snack')) return 'doces';
+  if (sub.contains('higien') || sub.contains('areia') || sub.contains('tapete')) return 'higiene';
+  if (sub.contains('brinde')) return 'brinde';
+  if (formaVenda == 'granel') return 'a_granel';
+  switch (categoria) {
+    case 'racao':
+      return switch (especie) { 'caes' => 'racao_caes', 'gatos' => 'racao_gatos', 'passaros' => 'racao_passaros', _ => 'outros' };
+    case 'semente':
+      return 'sementes';
+    case 'acessorio':
+      return 'acessorios';
+    case 'gaiola':
+      return 'gaiolas';
+    case 'veterinario':
+      return 'farmacia';
+  }
+  return 'outros';
+}
+
+/// Opções de condição de pagamento combinada com o fornecedor.
+const List<String> condicoesFornecedor = [
+  'Dinheiro', 'Pix', 'Débito', 'Crédito', 'Crédito parcelado', 'Boleto', 'Boleto parcelado', 'Cheque', 'Ag. pagamento', 'Consignado',
+];
 
 /// Tipos de movimentação de estoque.
 const Map<String, String> tiposMovimentoEstoque = {

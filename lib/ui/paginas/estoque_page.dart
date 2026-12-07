@@ -55,7 +55,7 @@ class _PosicaoState extends State<_Posicao> {
             Kpi(rotulo: 'Produtos ativos', valor: '${r['itens'] ?? 0}', icone: Icons.inventory_2_outlined),
             Kpi(rotulo: 'Valor em estoque (custo)', valor: Fmt.moeda(r['valor_custo'] ?? 0), icone: Icons.savings_outlined, cor: Cores.azul),
             Kpi(rotulo: 'Valor em estoque (venda)', valor: Fmt.moeda(r['valor_venda'] ?? 0), icone: Icons.sell_outlined, cor: Cores.serie[4]),
-            Kpi(rotulo: 'Para repor', valor: '${r['baixos'] ?? 0}', icone: Icons.warning_amber, cor: Cores.alerta,
+            Kpi(rotulo: 'Para repor', valor: '${r['baixos'] ?? 0}', icone: Icons.warning_amber, cor: Cores.vermelhoForte,
                 detalhe: '${r['zerados'] ?? 0} zerados'),
           ]),
           const SizedBox(height: 12),
@@ -67,13 +67,13 @@ class _PosicaoState extends State<_Posicao> {
                 onChanged: (v) => setState(() => _texto = v),
               ),
             ),
-            for (final (k, t) in const [
-              ('todos', 'Todos'),
-              ('baixo', 'Estoque baixo'),
-              ('zerado', 'Zerados'),
-              ('vencendo', 'Perto da validade'),
+            for (final (k, t, cor, ic) in const [
+              ('todos', 'Todos', Cores.verdeForte, Icons.inventory_2_outlined),
+              ('baixo', 'Estoque baixo', Cores.vermelhoForte, Icons.warning_amber),
+              ('zerado', 'Zerados', Cores.vermelhoForte, Icons.remove_shopping_cart_outlined),
+              ('vencendo', 'Perto da validade', Cores.vermelhoForte, Icons.event_busy),
             ])
-              ChoiceChip(label: Text(t), selected: _situacao == k, onSelected: (_) => setState(() => _situacao = k)),
+              FiltroColorido(texto: t, cor: cor, icone: ic, selecionado: _situacao == k, aoTocar: () => setState(() => _situacao = k)),
           ]),
           const SizedBox(height: 12),
           if (lista.isEmpty) const Vazio('Nenhum produto nesta situação.'),
@@ -85,6 +85,7 @@ class _PosicaoState extends State<_Posicao> {
                 title: Text(p.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text([
                   rotulo(formasVenda, p.formaVenda),
+                  rotulo(departamentos, p.depto),
                   'mín. ${Fmt.qtd(p.estoqueMinimo)}',
                   if (p.localizacao != null) p.localizacao!,
                   if (p.dataValidade != null) 'validade ${Fmt.data(p.dataValidade!)}',
@@ -92,14 +93,7 @@ class _PosicaoState extends State<_Posicao> {
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                     Text('${Fmt.qtd(p.quantidade)} ${p.granel ? 'kg' : 'un'}', style: const TextStyle(fontWeight: FontWeight.w800)),
-                    if (p.quantidade <= 0)
-                      const Selo('Zerado', tipo: 'perigo')
-                    else if (p.estoqueBaixo)
-                      const Selo('Baixo', tipo: 'atencao')
-                    else if ((p.diasParaVencer(hoje) ?? 999) <= 30)
-                      const Selo('Vencendo', tipo: 'atencao')
-                    else
-                      const Selo('OK', tipo: 'ok'),
+                    SeloEstoque(produto: p, hoje: hoje),
                   ]),
                   if (pode)
                     IconButton(tooltip: 'Ajustar / registrar perda', icon: const Icon(Icons.tune), onPressed: () => abrirAjuste(context, p)),

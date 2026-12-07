@@ -23,6 +23,14 @@ class Cores {
   static const okBorda = Color(0xFF9FD2B1);
   static const azulFundo = Color(0xFFE8F0F8);
 
+  /// Cores fortes dos indicadores (pedido do cliente): verde = normal/pago,
+  /// laranja = estoque baixo/em aberto, vermelho = vencimento/vence hoje.
+  /// Todas com contraste ≥ 4,5:1 para texto branco.
+  static const verdeForte = Color(0xFF1B7A35);
+  static const laranjaForte = Color(0xFFC2410C);
+  static const vermelhoForte = Color(0xFFC62828);
+  static const azulForte = Color(0xFF1F5FA8);
+
   /// Paleta categórica dos gráficos (verde, azul, âmbar, vinho, petróleo, cinza).
   static const serie = [
     Color(0xFF1E6B3A),

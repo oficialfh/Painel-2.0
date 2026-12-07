@@ -62,10 +62,10 @@ class _ListaState extends State<_Lista> {
         final k = widget.tipo;
         return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
           Grade(larguraMinima: 180, children: [
-            Kpi(rotulo: receber ? 'Total a receber' : 'Total a pagar', valor: Fmt.moeda(r[k] ?? 0),
-                icone: receber ? Icons.call_received : Icons.call_made, cor: receber ? Cores.azul : Cores.serie[3]),
-            Kpi(rotulo: 'Vencido', valor: Fmt.moeda(r['${k}_vencido'] ?? 0), icone: Icons.warning_amber, cor: Cores.perigo),
-            Kpi(rotulo: 'Vence hoje', valor: Fmt.moeda(r['${k}_hoje'] ?? 0), icone: Icons.today, cor: Cores.alerta),
+            Kpi(rotulo: receber ? 'Total a receber (em aberto)' : 'Total a pagar (em aberto)', valor: Fmt.moeda(r[k] ?? 0),
+                icone: receber ? Icons.call_received : Icons.call_made, cor: Cores.laranjaForte),
+            Kpi(rotulo: 'Vencido', valor: Fmt.moeda(r['${k}_vencido'] ?? 0), icone: Icons.warning_amber, cor: Cores.vermelhoForte),
+            Kpi(rotulo: 'Vence hoje', valor: Fmt.moeda(r['${k}_hoje'] ?? 0), icone: Icons.today, cor: Cores.vermelhoForte),
             Kpi(rotulo: 'Vencem nos próximos 3 dias', valor: '${r['proximas3'] ?? 0} contas', icone: Icons.upcoming, cor: Cores.serie[5]),
           ]),
           const SizedBox(height: 12),
@@ -77,14 +77,24 @@ class _ListaState extends State<_Lista> {
                 onChanged: (v) => setState(() => _t = v),
               ),
             ),
-            for (final (s, t) in const [('abertas', 'Em aberto'), ('vencidas', 'Vencidas'), ('hoje', 'Vencem hoje'), ('pagas', 'Pagas'), ('todas', 'Todas')])
-              ChoiceChip(label: Text(t), selected: _sit == s, onSelected: (_) => setState(() => _sit = s)),
+            for (final (s, t, cor) in const [
+              ('abertas', 'Em aberto', Cores.laranjaForte),
+              ('hoje', 'Vencem hoje', Cores.vermelhoForte),
+              ('vencidas', 'Vencidas', Cores.vermelhoForte),
+              ('pagas', 'Pagas', Cores.verdeForte),
+              ('todas', 'Todas', Cores.azulForte),
+            ])
+              FiltroColorido(texto: t, cor: cor, selecionado: _sit == s, aoTocar: () => setState(() => _sit = s)),
           ]),
           const SizedBox(height: 10),
           if (l.isEmpty) const Vazio('Nenhuma conta nesta situação.', icone: Icons.receipt_long_outlined),
           for (final c in l)
             Card(
               margin: const EdgeInsets.only(bottom: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: Selo.corDoTipo(Selo.tipoDaSituacao(c.situacao(hoje))), width: 1.6),
+              ),
               child: ListTile(
                 title: Text(c.descricao, style: const TextStyle(fontWeight: FontWeight.w700)),
                 subtitle: Text([
@@ -190,7 +200,7 @@ class _FormContaState extends State<_FormConta> {
             construir: (context, l) => Escolha(
               rotulo: 'Fornecedor',
               valor: _fornecedor?.toString(),
-              opcoes: {for (final f in l) '${f.id}': f.nome},
+              opcoes: {for (final f in l) '${f.id}': f.exibicao},
               permitirVazio: true,
               textoVazio: 'Não informado',
               aoMudar: (v) => setState(() => _fornecedor = v == null ? null : int.parse(v)),
