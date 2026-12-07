@@ -29,8 +29,9 @@ class _Painel {
   final EmpresaConfig cfg;
   final int saldoCaixa;
   final bool caixaAberto;
+  final int recompra;
   const _Painel(this.ind, this.ant, this.dias, this.meses, this.formas, this.destinos, this.top, this.contas, this.receber,
-      this.pagar, this.estoque, this.baixos, this.vencendo, this.cfg, this.saldoCaixa, this.caixaAberto);
+      this.pagar, this.estoque, this.baixos, this.vencendo, this.cfg, this.saldoCaixa, this.caixaAberto, this.recompra);
 }
 
 /// Dashboard: visão profissional de toda a operação no período escolhido
@@ -76,6 +77,7 @@ class _DashboardPageState extends State<DashboardPage> {
       cfg,
       caixa.saldo,
       await loja.caixa.sessaoAberta() != null,
+      loja.sessao.pode('clientes') ? (await loja.clientes.listar(situacao: 'recompra', diasRecompra: cfg.diasRecompra)).length : 0,
     );
   }
 
@@ -234,8 +236,7 @@ class _DashboardPageState extends State<DashboardPage> {
                       subtitle: Text('Validade ${Fmt.data(p.dataValidade!)} · ${Fmt.qtd(p.quantidade)} em estoque'),
                       trailing: Builder(builder: (_) {
                         final dias = p.diasParaVencer(hoje) ?? 0;
-                        return Selo(dias < 0 ? 'Vencido' : dias == 0 ? 'Vence hoje' : '$dias dias',
-                            tipo: dias <= 0 ? 'perigo' : 'atencao');
+                        return Selo(dias < 0 ? 'Vencido' : dias == 0 ? 'Vence hoje' : '$dias dias', tipo: 'perigo');
                       }),
                     ),
                 ]),
@@ -269,6 +270,9 @@ class _Avisos extends StatelessWidget {
     final baixos = (d.estoque['baixos'] ?? 0).toInt();
     if (baixos > 0) avisos.add(('atencao', '$baixos produtos no estoque mínimo ou abaixo', Icons.inventory));
     if (d.vencendo.isNotEmpty) avisos.add(('atencao', '${d.vencendo.length} produtos perto da validade', Icons.event_busy));
+    if (d.recompra > 0) {
+      avisos.add(('info', '${d.recompra} clientes sem comprar há ${d.cfg.diasRecompra} dias (aviso de recompra em Clientes)', Icons.replay));
+    }
     final inc = (d.estoque['incompletos'] ?? 0).toInt();
     if (inc > 0) avisos.add(('info', '$inc produtos importados com cadastro incompleto (custo/tipo/foto)', Icons.edit_note));
     if (!d.caixaAberto && context.read<Loja>().sessao.pode('caixa', editar)) {

@@ -36,6 +36,15 @@ jobs:
           sed -i 's|<title>.*</title>|<title>Painel 2.0 · Aviário Bom Jesus</title>|' web/index.html
           sed -i 's|"name": "atv1"|"name": "Aviário Bom Jesus"|; s|"short_name": "atv1"|"short_name": "Aviário"|; s|"theme_color": "#[0-9A-Fa-f]*"|"theme_color": "#1E6B3A"|' web/manifest.json
 
+      - name: Ícones (símbolo em degradê, sem bordas)
+        run: |
+          cp assets/icones/Icon-192.png web/icons/Icon-192.png
+          cp assets/icones/Icon-512.png web/icons/Icon-512.png
+          cp assets/icones/Icon-maskable-192.png web/icons/Icon-maskable-192.png
+          cp assets/icones/Icon-maskable-512.png web/icons/Icon-maskable-512.png
+          cp assets/icones/favicon-32.png web/favicon.png
+          sed -i 's|"background_color": "#[0-9A-Fa-f]*"|"background_color": "#1E6B3A"|' web/manifest.json
+
       - name: Dependências
         run: flutter pub get
 

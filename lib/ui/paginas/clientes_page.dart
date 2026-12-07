@@ -33,35 +33,48 @@ class _ClientesPageState extends State<ClientesPage> {
         if (pode)
           FilledButton.icon(icon: const Icon(Icons.person_add), label: const Text('Novo cliente'), onPressed: () => _form(context, null)),
       ]),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-        child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          SizedBox(
-            width: 300,
-            child: TextField(
-              decoration: const InputDecoration(labelText: 'Buscar nome ou telefone', prefixIcon: Icon(Icons.search)),
-              onChanged: (v) => setState(() => _t = v),
+      Dados<int>(
+        chave: loja.versao,
+        carregar: () async => (await loja.config.carregar()).diasRecompra,
+        construir: (context, dias) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+          child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            SizedBox(
+              width: 300,
+              child: TextField(
+                decoration: const InputDecoration(labelText: 'Buscar nome ou telefone', prefixIcon: Icon(Icons.search)),
+                onChanged: (v) => setState(() => _t = v),
+              ),
             ),
-          ),
-          for (final (k, t) in const [
-            ('todos', 'Todos'),
-            ('devedores', 'Com fiado em aberto'),
-            ('aniversariantes', 'Aniversariantes do mês'),
-            ('inativos60', 'Sem comprar há 60 dias'),
-          ])
-            ChoiceChip(label: Text(t), selected: _sit == k, onSelected: (_) => setState(() => _sit = k)),
-        ]),
+            for (final (k, t) in [
+              ('todos', 'Todos'),
+              ('devedores', 'Com fiado em aberto'),
+              ('aniversariantes', 'Aniversariantes do mês'),
+              ('recompra', 'Aviso de recompra: sem comprar há $dias dias'),
+            ])
+              ChoiceChip(label: Text(t), selected: _sit == k, onSelected: (_) => setState(() => _sit = k)),
+            if (loja.sessao.master)
+              OutlinedButton.icon(
+                icon: const Icon(Icons.notifications_active_outlined),
+                label: Text('Dias do aviso: $dias'),
+                onPressed: () => _definirDias(context, dias),
+              ),
+          ]),
+        ),
       ),
       Expanded(
-        child: Dados<List<Cliente>>(
+        child: Dados<(List<Cliente>, Map<int, DateTime>)>(
           chave: (loja.versao, _t, _sit),
-          carregar: () => loja.clientes.listar(filtro: _t, situacao: _sit),
-          construir: (context, l) => l.isEmpty
+          carregar: () async {
+            final dias = (await loja.config.carregar()).diasRecompra;
+            return (await loja.clientes.listar(filtro: _t, situacao: _sit, diasRecompra: dias), await loja.clientes.ultimasCompras());
+          },
+          construir: (context, d) => d.$1.isEmpty
               ? const Vazio('Nenhum cliente encontrado.', icone: Icons.people_alt_outlined)
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-                  Text('${l.length} clientes', style: const TextStyle(color: Cores.textoSec)),
+                  Text('${d.$1.length} clientes', style: const TextStyle(color: Cores.textoSec)),
                   const SizedBox(height: 6),
-                  for (final c in l)
+                  for (final c in d.$1)
                     Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
@@ -71,8 +84,14 @@ class _ClientesPageState extends State<ClientesPage> {
                           if (c.telefone != null) c.telefone!,
                           if (c.animais != null) c.animais!,
                           if (c.nascimento != null) 'aniversário ${Fmt.data(c.nascimento!).substring(0, 5)}',
+                          if (d.$2[c.id] != null) 'última compra ${Fmt.data(d.$2[c.id]!)}',
                         ].join(' · ')),
-                        trailing: const Icon(Icons.chevron_right),
+                        trailing: d.$2[c.id] == null
+                            ? const Icon(Icons.chevron_right)
+                            : Builder(builder: (_) {
+                                final dias = loja.agora().difference(d.$2[c.id]!).inDays;
+                                return Selo('há $dias dias', tipo: _sit == 'recompra' ? 'atencao' : 'info');
+                              }),
                         onTap: () async {
                           final completo = await loja.clientes.buscar(c.id!);
                           if (completo != null && context.mounted) {
@@ -86,6 +105,32 @@ class _ClientesPageState extends State<ClientesPage> {
       ),
     ]);
   }
+}
+
+Future<void> _definirDias(BuildContext context, int atual) async {
+  final loja = context.read<Loja>();
+  final ctrl = TextEditingController(text: '$atual');
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Aviso de recompra'),
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('Avisar quando o cliente ficar sem comprar por quantos dias?'),
+        const SizedBox(height: 12),
+        TextField(controller: ctrl, autofocus: true, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Dias', suffixText: 'dias')),
+        const SizedBox(height: 8),
+        Wrap(spacing: 6, children: [
+          for (final d in [7, 15, 30, 45, 60, 90]) ActionChip(label: Text('$d'), onPressed: () => ctrl.text = '$d'),
+        ]),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancelar')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Salvar')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await executar(context, () => loja.config.salvarDiasRecompra(int.tryParse(ctrl.text.trim()) ?? 0), sucesso: 'Aviso de recompra atualizado.');
 }
 
 Future<void> _form(BuildContext context, Cliente? c) =>

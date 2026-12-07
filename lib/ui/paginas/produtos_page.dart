@@ -7,6 +7,7 @@ import '../../models/enums.dart';
 import '../../models/modelos.dart';
 import '../../services/loja.dart';
 import '../../utils/formatters.dart';
+import '../seletores.dart';
 import '../tema.dart';
 import '../widgets.dart';
 
@@ -48,7 +49,7 @@ class ListaProdutos extends StatefulWidget {
 
 class _ListaProdutosState extends State<ListaProdutos> {
   String _texto = '';
-  String? _categoria, _especie, _forma;
+  String? _departamento, _especie, _forma;
   String _situacao = 'todos';
 
   @override
@@ -64,8 +65,6 @@ class _ListaProdutosState extends State<ListaProdutos> {
             decoration: const InputDecoration(labelText: 'Buscar nome, marca ou código', prefixIcon: Icon(Icons.search)),
             onChanged: (v) => setState(() => _texto = v),
           ),
-          Escolha(rotulo: 'Categoria', valor: _categoria, opcoes: categorias, permitirVazio: true, textoVazio: 'Todas',
-              aoMudar: (v) => setState(() => _categoria = v)),
           Escolha(rotulo: 'Espécie', valor: _especie, opcoes: especies, permitirVazio: true, textoVazio: 'Todas',
               aoMudar: (v) => setState(() => _especie = v)),
           Escolha(rotulo: 'Forma de venda', valor: _forma, opcoes: formasVenda, permitirVazio: true, textoVazio: 'Todas',
@@ -84,6 +83,10 @@ class _ListaProdutosState extends State<ListaProdutos> {
                 aoMudar: (v) => setState(() => _situacao = v ?? 'todos')),
         ]),
       ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+        child: FiltroDepartamentos(valor: _departamento, aoMudar: (v) => setState(() => _departamento = v)),
+      ),
       if (widget.situacaoFixa == 'incompleto')
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16),
@@ -95,8 +98,9 @@ class _ListaProdutosState extends State<ListaProdutos> {
         ),
       Expanded(
         child: Dados<List<Produto>>(
-          chave: (loja.versao, _texto, _categoria, _especie, _forma, sit),
-          carregar: () => loja.produtos.listar(texto: _texto, categoria: _categoria, especie: _especie, formaVenda: _forma, situacao: sit),
+          chave: (loja.versao, _texto, _departamento, _especie, _forma, sit),
+          carregar: () =>
+              loja.produtos.listar(texto: _texto, departamento: _departamento, especie: _especie, formaVenda: _forma, situacao: sit),
           construir: (context, lista) {
             if (lista.isEmpty) return const Vazio('Nenhum produto encontrado.', icone: Icons.sell_outlined);
             final hoje = loja.agora();
@@ -107,26 +111,22 @@ class _ListaProdutosState extends State<ListaProdutos> {
               itemBuilder: (context, i) {
                 if (i == 0) return Text('${lista.length} produtos', style: const TextStyle(color: Cores.textoSec));
                 final p = lista[i - 1];
-                final dias = p.diasParaVencer(hoje);
                 return Card(
                   child: ListTile(
                     leading: Miniatura(p.foto, tamanho: 52),
                     title: Text(p.nome, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text([
+                        rotulo(departamentos, p.depto),
                         rotulo(formasVenda, p.formaVenda),
-                        rotulo(categorias, p.categoria),
-                        if (p.especie != null) rotulo(especies, p.especie),
+                        if (p.subcategoria != null) p.subcategoria!,
                         if (p.marca != null) p.marca!,
+                        if (p.nomeFornecedor != null) 'forn. ${p.nomeFornecedor}',
                       ].join(' · ')),
                       const SizedBox(height: 4),
                       Wrap(spacing: 6, runSpacing: 4, children: [
                         if (p.cadastroIncompleto) const Selo('Incompleto', tipo: 'atencao'),
-                        if (p.quantidade <= 0)
-                          const Selo('Zerado', tipo: 'perigo')
-                        else if (p.estoqueBaixo)
-                          const Selo('Baixo', tipo: 'atencao'),
-                        if (dias != null && dias <= 30) Selo(dias < 0 ? 'Vencido' : 'Vence em $dias d', tipo: dias <= 7 ? 'perigo' : 'atencao'),
+                        SeloEstoque(produto: p, hoje: hoje),
                       ]),
                     ]),
                     trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
@@ -168,6 +168,8 @@ class _FormProdutoState extends State<FormProduto> {
   late final _local = TextEditingController(text: p?.localizacao);
   late String _categoria = p?.categoria ?? 'racao';
   late String? _especie = p?.especie;
+  late String? _departamento = p?.departamento ?? p?.depto;
+  late int? _fornecedor = p?.idFornecedor;
   late String _forma = p?.formaVenda ?? 'und_pct';
   late DateTime? _validade = p?.dataValidade;
   late Uint8List? _foto = p?.foto;
@@ -199,6 +201,8 @@ class _FormProdutoState extends State<FormProduto> {
       dataValidade: _validade,
       foto: _foto,
       cadastroIncompleto: false,
+      departamento: _departamento,
+      idFornecedor: _fornecedor,
     );
     final ok = await executar(context, () async {
       if (p == null) {
@@ -225,25 +229,65 @@ class _FormProdutoState extends State<FormProduto> {
           validator: (v) => (v ?? '').trim().isEmpty ? 'Informe o nome' : null,
         ),
         const SizedBox(height: 12),
-        Grade(larguraMinima: 220, espaco: 12, children: [
-          TextFormField(controller: _marca, decoration: const InputDecoration(labelText: 'Marca (opcional)')),
-          Escolha(rotulo: 'Forma de venda (tipo)', valor: _forma, opcoes: formasVenda, aoMudar: (v) => setState(() => _forma = v ?? _forma)),
-          Escolha(rotulo: 'Categoria', valor: _categoria, opcoes: categorias, aoMudar: (v) => setState(() => _categoria = v ?? _categoria)),
-          Escolha(
-              rotulo: 'Espécie',
-              valor: _especie,
-              opcoes: especies,
-              permitirVazio: true,
-              textoVazio: 'Não se aplica',
-              aoMudar: (v) => setState(() => _especie = v)),
-          TextFormField(controller: _sub, decoration: const InputDecoration(labelText: 'Subcategoria (opcional)', helperText: 'Ex.: Bebidas, Filhote')),
-          TextFormField(
-            controller: _codigo,
-            keyboardType: TextInputType.number,
-            decoration: const InputDecoration(labelText: 'Código de barras (opcional)'),
-            validator: (v) => (v ?? '').trim().isEmpty || RegExp(r'^[0-9]{6,14}$').hasMatch(v!.trim()) ? null : 'Só números (8 a 14)',
-          ),
-        ]),
+        Dados<(List<Fornecedor>, List<String>, List<String>)>(
+          chave: context.watch<Loja>().versao,
+          carregar: () async {
+            final loja = context.read<Loja>();
+            return (await loja.fornecedores.listar(), await loja.produtos.marcas(), await loja.produtos.subcategorias());
+          },
+          construir: (context, d) {
+            final (fornecedores, marcas, subs) = d;
+            return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Classificação', style: TextStyle(fontWeight: FontWeight.w800)),
+              const Text('Departamento › categoria › subcategoria (ex.: Ração cachorro › Ração › Adulto 15 kg)',
+                  style: TextStyle(fontSize: 12.5, color: Cores.textoSec)),
+              const SizedBox(height: 8),
+              Grade(larguraMinima: 220, espaco: 12, children: [
+                Escolha(
+                    rotulo: 'Departamento',
+                    valor: _departamento,
+                    opcoes: departamentos,
+                    aoMudar: (v) => setState(() => _departamento = v)),
+                Escolha(rotulo: 'Categoria', valor: _categoria, opcoes: categorias, aoMudar: (v) => setState(() {
+                      _categoria = v ?? _categoria;
+                      _departamento = departamentoSugerido(categoria: _categoria, especie: _especie, formaVenda: _forma, subcategoria: _sub.text);
+                    })),
+                Escolha(
+                    rotulo: 'Espécie',
+                    valor: _especie,
+                    opcoes: especies,
+                    permitirVazio: true,
+                    textoVazio: 'Não se aplica',
+                    aoMudar: (v) => setState(() {
+                          _especie = v;
+                          _departamento = departamentoSugerido(categoria: _categoria, especie: _especie, formaVenda: _forma, subcategoria: _sub.text);
+                        })),
+                _Sugestoes(controller: _sub, rotulo: 'Subcategoria', ajuda: 'Ex.: Adulto, Filhote, Lata 350 ml', opcoes: subs),
+                Escolha(rotulo: 'Forma de venda (tipo)', valor: _forma, opcoes: formasVenda, aoMudar: (v) => setState(() => _forma = v ?? _forma)),
+                TextFormField(
+                  controller: _codigo,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Código de barras (opcional)'),
+                  validator: (v) => (v ?? '').trim().isEmpty || RegExp(r'^[0-9]{6,14}$').hasMatch(v!.trim()) ? null : 'Só números (8 a 14)',
+                ),
+              ]),
+              const SizedBox(height: 16),
+              const Text('Marca e fornecedor', style: TextStyle(fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              Grade(larguraMinima: 220, espaco: 12, children: [
+                _Sugestoes(controller: _marca, rotulo: 'Marca', ajuda: 'Ex.: Golden, Special Dog, Reneff', opcoes: marcas),
+                Escolha(
+                  rotulo: 'Fornecedor desta ração/marca',
+                  valor: _fornecedor?.toString(),
+                  opcoes: {for (final f in fornecedores) '${f.id}': f.exibicao},
+                  permitirVazio: true,
+                  textoVazio: fornecedores.isEmpty ? 'Cadastre em Fornecedores' : 'Não informado',
+                  aoMudar: (v) => setState(() => _fornecedor = v == null ? null : int.parse(v)),
+                ),
+              ]),
+            ]);
+          },
+        ),
         const SizedBox(height: 16),
         const Text('Preços', style: TextStyle(fontWeight: FontWeight.w800)),
         const SizedBox(height: 8),
@@ -309,55 +353,166 @@ class _Reajuste extends StatefulWidget {
 
 class _ReajusteState extends State<_Reajuste> {
   final _pct = TextEditingController();
-  String? _categoria, _especie;
+  String? _departamento, _categoria, _especie, _marca;
+  final List<Produto> _produtos = [];
+
+  Future<List<Produto>> _afetados(Loja loja) async {
+    if (_produtos.isNotEmpty) return _produtos;
+    return loja.produtos.listar(departamento: _departamento, categoria: _categoria, especie: _especie, marca: _marca, comFoto: false);
+  }
 
   @override
   Widget build(BuildContext context) {
+    final loja = context.watch<Loja>();
+    final pct = Fmt.numeroDeTexto(_pct.text);
     return Rolavel(children: [
       Secao(
-        titulo: 'Reajuste de preços em massa',
-        ajuda: 'Aplica um percentual sobre o preço de venda. Use negativo para reduzir (ex.: -5).',
-        child: Column(children: [
-          Grade(larguraMinima: 200, espaco: 12, children: [
-            TextField(
-              controller: _pct,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
-              decoration: const InputDecoration(labelText: 'Percentual', suffixText: '%'),
-            ),
-            Escolha(rotulo: 'Categoria', valor: _categoria, opcoes: categorias, permitirVazio: true, textoVazio: 'Todas',
-                aoMudar: (v) => setState(() => _categoria = v)),
-            Escolha(rotulo: 'Espécie', valor: _especie, opcoes: especies, permitirVazio: true, textoVazio: 'Todas',
-                aoMudar: (v) => setState(() => _especie = v)),
-          ]),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerRight,
-            child: FilledButton.icon(
-              icon: const Icon(Icons.price_change),
-              label: const Text('Aplicar reajuste'),
+        titulo: 'Reajuste de preços',
+        ajuda: 'Aplica um percentual sobre o preço de venda. Use negativo para reduzir (ex.: -5). '
+            'Escolha produtos específicos ou filtre por marca, departamento, categoria e espécie.',
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            controller: _pct,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+            decoration: const InputDecoration(labelText: 'Percentual', suffixText: '%'),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 14),
+          Row(children: [
+            const Expanded(child: Text('Produto / marca específicos', style: TextStyle(fontWeight: FontWeight.w800))),
+            TextButton.icon(
+              icon: const Icon(Icons.add),
+              label: const Text('Escolher produto'),
               onPressed: () async {
-                final loja = context.read<Loja>();
-                final pct = Fmt.numeroDeTexto(_pct.text);
-                if (pct == null || pct == 0) {
-                  mostrarMensagem(context, 'Informe o percentual.', erro: true);
-                  return;
-                }
-                if (!await confirmar(context, 'Aplicar reajuste',
-                    'Reajustar em ${Fmt.qtd(pct)}% os preços de ${_categoria == null ? 'todas as categorias' : rotulo(categorias, _categoria)}'
-                        '${_especie == null ? '' : ' (${rotulo(especies, _especie)})'}?')) {
-                  return;
-                }
-                if (!context.mounted) return;
-                var n = 0;
-                await executar(context, () async {
-                  n = await loja.produtos.reajustar(percentual: pct, categoria: _categoria, especie: _especie);
-                });
-                if (context.mounted) mostrarMensagem(context, '$n produtos reajustados.');
+                final p = await escolherProduto(context, titulo: 'Produto a reajustar');
+                if (p != null && !_produtos.any((x) => x.id == p.id)) setState(() => _produtos.add(p));
               },
             ),
-          ),
+          ]),
+          if (_produtos.isNotEmpty)
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final p in _produtos)
+                InputChip(
+                  label: Text('${p.nome}${p.marca == null ? '' : ' · ${p.marca}'}'),
+                  onDeleted: () => setState(() => _produtos.remove(p)),
+                ),
+            ]),
+          if (_produtos.isEmpty) ...[
+            const SizedBox(height: 8),
+            Dados<List<String>>(
+              chave: loja.versao,
+              carregar: loja.produtos.marcas,
+              construir: (context, marcas) => Grade(larguraMinima: 200, espaco: 12, children: [
+                Escolha(rotulo: 'Marca', valor: _marca, opcoes: {for (final m in marcas) m: m}, permitirVazio: true, textoVazio: 'Todas',
+                    aoMudar: (v) => setState(() => _marca = v)),
+                Escolha(rotulo: 'Departamento', valor: _departamento, opcoes: departamentos, permitirVazio: true, textoVazio: 'Todos',
+                    aoMudar: (v) => setState(() => _departamento = v)),
+                Escolha(rotulo: 'Categoria', valor: _categoria, opcoes: categorias, permitirVazio: true, textoVazio: 'Todas',
+                    aoMudar: (v) => setState(() => _categoria = v)),
+                Escolha(rotulo: 'Espécie', valor: _especie, opcoes: especies, permitirVazio: true, textoVazio: 'Todas',
+                    aoMudar: (v) => setState(() => _especie = v)),
+              ]),
+            ),
+          ],
         ]),
       ),
+      Dados<List<Produto>>(
+        chave: (loja.versao, _departamento, _categoria, _especie, _marca, _produtos.length),
+        carregar: () => _afetados(loja),
+        construir: (context, l) => Secao(
+          titulo: 'Prévia: ${l.length} produtos',
+          child: Column(children: [
+            if (l.isEmpty) const Vazio('Nenhum produto com esses filtros.'),
+            for (final p in l.take(60))
+              LinhaValor(
+                '${p.nome}${p.marca == null ? '' : ' · ${p.marca}'}',
+                pct == null
+                    ? Fmt.moeda(p.precoVenda)
+                    : '${Fmt.moeda(p.precoVenda)}  →  ${Fmt.moeda((p.precoVenda * (1 + pct / 100)).round().clamp(0, 1 << 40))}',
+              ),
+            if (l.length > 60) Text('… e mais ${l.length - 60}.'),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerRight,
+              child: FilledButton.icon(
+                icon: const Icon(Icons.price_change),
+                label: const Text('Aplicar reajuste'),
+                onPressed: l.isEmpty
+                    ? null
+                    : () async {
+                        if (pct == null || pct == 0) {
+                          mostrarMensagem(context, 'Informe o percentual.', erro: true);
+                          return;
+                        }
+                        if (!await confirmar(context, 'Aplicar reajuste', 'Reajustar em ${Fmt.qtd(pct)}% o preço de ${l.length} produtos?')) return;
+                        if (!context.mounted) return;
+                        var n = 0;
+                        final ok = await executar(context, () async {
+                          n = await loja.produtos.reajustar(percentual: pct, idProdutos: [for (final p in l) p.id!]);
+                        });
+                        if (ok && context.mounted) {
+                          mostrarMensagem(context, '$n produtos reajustados.');
+                          setState(_produtos.clear);
+                        }
+                      },
+              ),
+            ),
+          ]),
+        ),
+      ),
     ]);
+  }
+}
+
+/// Campo de texto com sugestões do que já foi cadastrado.
+class _Sugestoes extends StatefulWidget {
+  final TextEditingController controller;
+  final String rotulo;
+  final String ajuda;
+  final List<String> opcoes;
+  const _Sugestoes({required this.controller, required this.rotulo, required this.ajuda, required this.opcoes});
+
+  @override
+  State<_Sugestoes> createState() => _SugestoesState();
+}
+
+class _SugestoesState extends State<_Sugestoes> {
+  final _foco = FocusNode();
+
+  @override
+  void dispose() {
+    _foco.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final rotulo = widget.rotulo, ajuda = widget.ajuda, opcoes = widget.opcoes;
+    return RawAutocomplete<String>(
+      textEditingController: widget.controller,
+      focusNode: _foco,
+      optionsBuilder: (v) {
+        final t = v.text.trim().toLowerCase();
+        return opcoes.where((o) => t.isEmpty || o.toLowerCase().contains(t)).take(12);
+      },
+      fieldViewBuilder: (context, c, foco, enviar) => TextFormField(
+        controller: c,
+        focusNode: foco,
+        decoration: InputDecoration(labelText: '$rotulo (opcional)', helperText: ajuda),
+      ),
+      optionsViewBuilder: (context, escolher, lista) => Align(
+        alignment: Alignment.topLeft,
+        child: Material(
+          elevation: 4,
+          borderRadius: BorderRadius.circular(10),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 240, maxWidth: 320),
+            child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+              for (final o in lista) ListTile(dense: true, title: Text(o), onTap: () => escolher(o)),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 }

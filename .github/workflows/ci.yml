@@ -106,6 +106,12 @@ jobs:
           sed -i 's/android:label="atv1"/android:label="Aviário Bom Jesus"/' android/app/src/main/AndroidManifest.xml
           sed -i 's/<application/<application android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml
 
+      - name: Ícone do app (símbolo em degradê, sem bordas)
+        run: |
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp assets/icones/ic_launcher-$d.png android/app/src/main/res/mipmap-$d/ic_launcher.png
+          done
+
       - name: Desligar o lint vital do Android no release (falha interna do lint com plugins)
         run: |
           for f in android/app/build.gradle.kts android/app/build.gradle; do

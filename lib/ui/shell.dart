@@ -91,7 +91,12 @@ class _AppShellState extends State<AppShell> {
     }
     return Scaffold(
       appBar: AppBar(
-        title: Text(atual.titulo),
+        flexibleSpace: const DecoratedBox(decoration: BoxDecoration(gradient: Cores.degradeCabecalho)),
+        title: Row(children: [
+          Image.asset('assets/logo.png', height: 38, semanticLabel: 'Logo Aviário Bom Jesus'),
+          const SizedBox(width: 8),
+          Flexible(child: Text(atual.titulo, overflow: TextOverflow.ellipsis)),
+        ]),
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
@@ -143,13 +148,8 @@ class _Menu extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: Row(children: [
-              Container(
-                width: 52,
-                height: 52,
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                child: Image.asset('assets/logo.png', fit: BoxFit.contain, semanticLabel: 'Logo Aviário Bom Jesus'),
-              ),
+              // Símbolo integrado ao degradê do menu, sem moldura nem borda.
+              Image.asset('assets/logo.png', width: 64, height: 64, fit: BoxFit.contain, semanticLabel: 'Logo Aviário Bom Jesus'),
               const SizedBox(width: 10),
               const Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -179,6 +179,21 @@ class _Menu extends StatelessWidget {
               for (final i in modulosVis) item(i),
               const Padding(padding: EdgeInsets.symmetric(vertical: 6, horizontal: 16), child: Divider(color: Colors.white24, height: 1)),
               for (final i in extras) item(i),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+                child: ListTile(
+                  dense: true,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  leading: const Icon(Icons.switch_account, color: Colors.white),
+                  title: const Text('Trocar usuário', style: TextStyle(color: Colors.white, fontSize: 14.5)),
+                  subtitle: const Text('Sai deste usuário e entra outro (o caixa aberto continua aberto)', style: TextStyle(color: Colors.white70, fontSize: 11.5)),
+                  onTap: () async {
+                    final loja = context.read<Loja>();
+                    await loja.auth.registrar(sessao.idUsuario, 'logout', 'Trocou de usuário');
+                    sessao.encerrar();
+                  },
+                ),
+              ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
                 child: ListTile(
